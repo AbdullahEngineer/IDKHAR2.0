@@ -893,14 +893,15 @@ footer.site-footer{border-top:1px solid var(--line);padding:26px 4px;display:fle
     <div class="modal-head"><h3 id="goalModalTitle">هدف مالي جديد</h3><button class="modal-close" data-action="closeModal" data-modal="modalGoal">✕</button></div>
     <form id="goalForm">
       <input type="hidden" id="goal-id">
-      <div class="field"><label>اسم الهدف</label><input type="text" id="goal-name" placeholder="مثال: صندوق الطوارئ"></div>
-      <div class="field-row">
-        <div class="field"><label>المبلغ المستهدف</label><input type="text" inputmode="decimal" class="num-input" id="goal-target" placeholder="0"></div>
-        <div class="field"><label>المبلغ المدخر حالياً</label><input type="text" inputmode="decimal" class="num-input" id="goal-current" placeholder="0" value="0"></div>
-      </div>
-      <div class="field"><label>المدة المستهدفة (أشهر)</label><input type="number" min="1" id="goal-months" placeholder="مثال: 12"></div>
-      <div class="field"><label>شهر بداية الخطة</label><input type="month" id="goal-start-month"></div>
-      <div class="modal-foot"><button type="submit" class="btn btn-gold btn-block">حفظ الهدف</button></div>
+      <div class="field"><label>اسم الهدف</label><input type="text" id="goal-name" placeholder="مثال: صندوق الطوارئ" required></div>
+      <div class="field"><label>المبلغ المستهدف (ر.س)</label><input type="number" min="0.01" step="0.01" id="goal-target" placeholder="30000" required></div>
+      <div class="field" id="goal-current-wrap"><label>رصيد افتتاحي (اختياري)</label><input type="number" min="0" step="0.01" id="goal-current" placeholder="0" value="0"><div class="hint">هذا رصيد البداية فقط؛ الإيداعات اللاحقة تظهر في سجل الإيداعات.</div></div>
+      <div class="field"><label>طريقة بناء خطة الادخار</label><select id="goal-plan-mode"><option value="target">حسب المبلغ المستهدف والمدة</option><option value="monthly">حسب مبلغ الادخار الشهري</option></select></div>
+      <div class="field" id="goal-months-wrap"><label>المدة المستهدفة (أشهر)</label><input type="number" min="1" id="goal-months" placeholder="مثال: 12"></div>
+      <div class="field hidden" id="goal-monthly-wrap"><label>مبلغ الادخار الشهري (ر.س)</label><input type="number" min="0.01" step="0.01" id="goal-monthly-amount" placeholder="2500"></div>
+      <div class="field"><label>شهر بداية الخطة</label><input type="month" id="goal-start-month" required></div>
+      <div class="field hidden" id="goal-reset-wrap"><label>عند تعديل الخطة، ماذا نفعل بالمدخرات السابقة؟</label><select id="goal-reset-choice"><option value="keep">الاحتفاظ بالإيداعات السابقة</option><option value="reset">حذف الإيداعات السابقة وبدء الرصيد من صفر</option></select><div class="hint">هذا الاختيار يظهر عند تعديل هدف موجود فقط.</div></div>
+      <div class="modal-foot"><button type="submit" class="btn btn-gold btn-block">حفظ الهدف والخطة</button></div>
     </form>
   </div>
 </div>
@@ -996,8 +997,8 @@ const db = {
     toDb: c => ({name:c.name,provider:c.provider,total_amount:c.totalAmount,installment_amount:c.installmentAmount,installment_count:c.installmentCount,start_month_idx:c.startMonthIdx,paid_months:c.paidMonths||[],installment_details:c.installmentDetails||{}}),
   },
   goals: {
-    fromDb: (r, deposits=[], installments=[]) => ({id:r.id, name:r.name, target:Number(r.target), current:Number(r.initial_amount)+deposits.reduce((sum,d)=>sum+Number(d.amount),0), months:r.months, startMonthIdx:r.start_month_idx, deposits:deposits.map(d=>({amount:Number(d.amount),monthIdx:d.month_idx})), installments}),
-    toDb: g => ({name:g.name, target:g.target, initial_amount:g.current, months:g.months, start_month_idx:g.startMonthIdx}),
+    fromDb: (r, deposits=[], installments=[]) => ({id:r.id, name:r.name, target:Number(r.target), current:Number(r.initial_amount)+deposits.reduce((sum,d)=>sum+Number(d.amount),0), initialAmount:Number(r.initial_amount)||0, months:r.months, startMonthIdx:r.start_month_idx, planMode:r.plan_mode||'target', monthlyAmount:r.monthly_amount==null?null:Number(r.monthly_amount), deposits:deposits.map(d=>({id:d.id,amount:Number(d.amount),monthIdx:d.month_idx,createdAt:d.created_at,installmentId:d.installment_id})), installments}),
+    toDb: g => ({name:g.name, target:g.target, initial_amount:g.current, months:g.months, start_month_idx:g.startMonthIdx, plan_mode:g.planMode||'target', monthly_amount:g.planMode==='monthly'?g.monthlyAmount:null}),
   },
   async loadAll(){
     const queries = await Promise.all([
@@ -1005,7 +1006,7 @@ const db = {
       sb.from('income_sources').select('*').order('id'),
       sb.from('expenses').select('*').order('id'),
       sb.from('goals').select('*').order('id'),
-      sb.from('goal_deposits').select('goal_id,amount,month_idx').order('id'),
+      sb.from('goal_deposits').select('id,goal_id,amount,month_idx,created_at,installment_id').order('created_at'),
       sb.from('goal_installments').select('id,goal_id,month_idx,planned_amount,paid_amount,paid_at,deposit_id').order('month_idx'),
       sb.from('monthly_budgets').select('*').eq('month_idx',CUR_MONTH_IDX).maybeSingle(),
       sb.from('commitments').select('*').order('id'),
@@ -1046,6 +1047,27 @@ const db = {
       .update(patch).eq('id',id).eq('user_id',state.session.user.id).select('id');
     if(error) throw error;
     if(!data?.length) throw new Error('No record was updated');
+  },
+  async updateGoalPlan(goalId,goal,keepDeposits){
+    const {data,error}=await sb.rpc('fn_update_goal_plan',{p_goal_id:Number(goalId),p_name:goal.name,p_target:goal.target,p_months:goal.months,p_start_month_idx:goal.startMonthIdx,p_plan_mode:goal.planMode,p_monthly_amount:goal.planMode==='monthly'?goal.monthlyAmount:null,p_keep_deposits:!!keepDeposits});
+    if(error) throw error;
+    return Number(data);
+  },
+  async updateGoalDeposit(depositId,amount){
+    const {data,error}=await sb.rpc('fn_update_goal_deposit',{p_deposit_id:Number(depositId),p_amount:amount});
+    if(error) throw error; return Number(data);
+  },
+  async deleteGoalDeposit(depositId){
+    const {data,error}=await sb.rpc('fn_delete_goal_deposit',{p_deposit_id:Number(depositId)});
+    if(error) throw error; return Number(data);
+  },
+  async loadGoalFinance(goalId){
+    const [deps,inst]=await Promise.all([
+      sb.from('goal_deposits').select('id,goal_id,amount,month_idx,created_at,installment_id').eq('goal_id',goalId).order('created_at'),
+      sb.from('goal_installments').select('id,goal_id,month_idx,planned_amount,paid_amount,paid_at,deposit_id').eq('goal_id',goalId).order('month_idx')
+    ]);
+    if(deps.error) throw deps.error; if(inst.error) throw inst.error;
+    return {deposits:deps.data||[],installments:inst.data||[]};
   },
   async saveMonthlyBudget(amount,rolloverMode){
     const {error}=await sb.from('monthly_budgets').upsert({user_id:state.session.user.id,month_idx:CUR_MONTH_IDX,total_limit:amount,rollover_mode:rolloverMode},{onConflict:'user_id,month_idx'});
@@ -1157,8 +1179,9 @@ function fmt(n){
 function monthInputValue(idx){const y=Math.floor(idx/12),m=(idx%12)+1;return `${y}-${String(m).padStart(2,'0')}`;}
 function monthInputToIdx(value){if(!value)return CUR_MONTH_IDX;const [y,m]=value.split('-').map(Number);return y*12+(m-1);}
 function goalInstallmentRows(g){const byMonth=new Map((g.installments||[]).map(x=>[Number(x.month_idx),x]));const rows=[];for(let i=0;i<Number(g.months);i++){const monthIdx=Number(g.startMonthIdx)+i;const record=byMonth.get(monthIdx)||null;rows.push({monthIdx,paid:record&&record.paid_at?record:null,record});}return rows;}
-function goalPlanAmount(g){const rows=goalInstallmentRows(g);const remaining=Math.max(0,Number(g.target)-Number(g.current));const open=rows.filter(x=>!x.paid);return open.length?remaining/open.length:0;}
+function goalPlanAmount(g){if(g.planMode==='monthly'&&Number(g.monthlyAmount)>0)return Number(g.monthlyAmount);const rows=goalInstallmentRows(g);const remaining=Math.max(0,Number(g.target)-Number(g.current));const open=rows.filter(x=>!x.paid);return open.length?remaining/open.length:0;}
 function goalMonthPlanAmount(g,row){return row.record&&Number(row.record.planned_amount)>0?Number(row.record.planned_amount):goalPlanAmount(g);}
+function syncGoalPlanModeFields(){const mode=document.getElementById('goal-plan-mode')?.value||'target';document.getElementById('goal-months-wrap')?.classList.toggle('hidden',mode==='monthly');document.getElementById('goal-monthly-wrap')?.classList.toggle('hidden',mode!=='monthly');}
 function currency(){ return (state.user && state.user.currency) || 'ر.س'; }
 
 /* =========================================================================
@@ -1269,7 +1292,7 @@ const engine = {
   goalRequiredMonthly(goal){
     const remaining = Math.max(goal.target - goal.current, 0);
     const monthsLeft = Math.max(goal.months - Math.max(0,CUR_MONTH_IDX - goal.startMonthIdx), 1);
-    return remaining / monthsLeft;
+    return goal.planMode==='monthly' && Number(goal.monthlyAmount)>0 ? Math.min(Number(goal.monthlyAmount),remaining) : remaining / monthsLeft;
   },
   goalStatus(goal){
     const req = this.goalRequiredMonthly(goal);
@@ -1826,22 +1849,21 @@ const app = {
   /* ---------- GOALS ---------- */
   openGoalModal(item){
     document.getElementById('goalForm').reset();
-    if(item){
-      document.getElementById('goalModalTitle').textContent = 'تعديل الهدف';
-      document.getElementById('goal-id').value = item.id;
-      document.getElementById('goal-name').value = item.name;
-      document.getElementById('goal-target').value = item.target;
-      document.getElementById('goal-current').value = item.current;
-      document.getElementById('goal-current').disabled = true;
-      document.getElementById('goal-months').value = item.months;
-      document.getElementById('goal-start-month').value = monthInputValue(item.startMonthIdx);
-    } else {
-      document.getElementById('goalModalTitle').textContent = 'هدف مالي جديد';
-      document.getElementById('goal-id').value = '';
-      document.getElementById('goal-current').value = 0;
-      document.getElementById('goal-current').disabled = false;
-      document.getElementById('goal-start-month').value = monthInputValue(CUR_MONTH_IDX);
-    }
+    const isEdit=!!item;
+    document.getElementById('goalModalTitle').textContent=isEdit?'تعديل الهدف والخطة':'هدف مالي جديد';
+    document.getElementById('goal-id').value=isEdit?item.id:'';
+    document.getElementById('goal-name').value=isEdit?item.name:'';
+    document.getElementById('goal-target').value=isEdit?item.target:'';
+    document.getElementById('goal-current').value=isEdit?(item.initialAmount||0):0;
+    document.getElementById('goal-current').disabled=false;
+    document.getElementById('goal-current-wrap').classList.toggle('hidden',isEdit);
+    document.getElementById('goal-plan-mode').value=isEdit?(item.planMode||'target'):'target';
+    document.getElementById('goal-months').value=isEdit?item.months:'';
+    document.getElementById('goal-monthly-amount').value=isEdit?(item.monthlyAmount||''):'';
+    document.getElementById('goal-start-month').value=isEdit?monthInputValue(item.startMonthIdx):monthInputValue(CUR_MONTH_IDX);
+    document.getElementById('goal-reset-wrap').classList.toggle('hidden',!isEdit);
+    document.getElementById('goal-reset-choice').value='keep';
+    syncGoalPlanModeFields();
     document.getElementById('modalGoal').classList.remove('hidden');
   },
   editGoal(id){
@@ -1875,6 +1897,26 @@ const app = {
       toast('تم إلغاء إنجاز الشهر وتحديث الخطة');this.renderGoals();this.renderDashboard();
     }catch(err){dbErrorToast(err);}
   },
+  async refreshGoalFinance(g){
+    if(state.demoMode)return;
+    const data=await db.loadGoalFinance(g.id);
+    g.deposits=data.deposits.map(d=>({id:d.id,amount:Number(d.amount),monthIdx:d.month_idx,createdAt:d.created_at,installmentId:d.installment_id}));
+    g.installments=data.installments;
+    g.current=Number(g.initialAmount||0)+g.deposits.reduce((sum,d)=>sum+Number(d.amount),0);
+  },
+  async editGoalDeposit(goalId,depositId,currentAmount){
+    const g=state.goals.find(x=>String(x.id)===String(goalId));if(!g)return;
+    const raw=prompt('أدخل قيمة الإيداع الجديدة:',String(currentAmount));if(raw===null)return;
+    const amount=Number(String(raw).replace(/,/g,''));if(!Number.isFinite(amount)||amount<=0){toast('أدخل مبلغاً صحيحاً أكبر من صفر',true);return;}
+    try{if(state.demoMode){const d=(g.deposits||[]).find(x=>String(x.id)===String(depositId));if(!d)return;g.current+=amount-d.amount;d.amount=amount;}else{g.current=await db.updateGoalDeposit(depositId,amount);await this.refreshGoalFinance(g);}toast('تم تعديل الإيداع وتحديث الخطة');this.renderGoals();this.renderDashboard();}
+    catch(err){dbErrorToast(err);}
+  },
+  async deleteGoalDeposit(goalId,depositId){
+    const g=state.goals.find(x=>String(x.id)===String(goalId));if(!g)return;
+    if(!confirm('سيتم حذف هذا الإيداع وخصمه من رصيد الهدف وإعادة حساب الخطة. هل تريد المتابعة؟'))return;
+    try{if(state.demoMode){const i=(g.deposits||[]).findIndex(x=>String(x.id)===String(depositId));if(i<0)return;g.current-=g.deposits[i].amount;g.deposits.splice(i,1);}else{g.current=await db.deleteGoalDeposit(depositId);await this.refreshGoalFinance(g);}toast('تم حذف الإيداع وإعادة حساب الخطة');this.renderGoals();this.renderDashboard();}
+    catch(err){dbErrorToast(err);}
+  },
   renderGoals(){
     const wrap = document.getElementById('goalsList');
     if(!state.goals.length){
@@ -1903,6 +1945,10 @@ const app = {
           <summary><span>خطة الادخار الشهرية · ${goalInstallmentRows(g).filter(x=>x.paid).length} من ${g.months} أشهر مكتملة</span><span>⌄</span></summary>
           <div class="goal-month-list">${goalInstallmentRows(g).map(row=>{const done=!!row.paid;const amount=done?Number(row.paid.paid_amount):goalMonthPlanAmount(g,row);return `<div class="goal-month-row"><div><strong>${esc(monthIdxToLabel(row.monthIdx))}</strong><div class="goal-month-meta">${done?'المبلغ المدخر: '+fmt(amount):'المبلغ المخطط: '+fmt(amount)} ${esc(currency())}</div></div><span class="status-badge ${done?'ok':'warn'}">${done?'مكتمل':'غير مكتمل'}</span><div class="goal-month-actions">${done?`<span aria-label="مكتمل">✓</span>${state.goalPlanEdit[String(g.id)]?`<button class="btn btn-ghost btn-sm" data-action="unpayGoalMonth" data-id="${g.id}" data-month="${row.monthIdx}">إلغاء التأكيد</button>`:''}`:`<button class="btn btn-teal btn-sm" data-action="payGoalMonth" data-id="${g.id}" data-month="${row.monthIdx}">تأكيد الادخار</button>${state.goalPlanEdit[String(g.id)]?`<button class="btn btn-ghost btn-sm" data-action="editGoalPlanMonth" data-id="${g.id}" data-month="${row.monthIdx}">تعديل المبلغ</button>`:''}`}</div></div>`;}).join('')}</div>
           <button class="btn btn-ghost btn-sm goal-plan-edit" style="margin-top:10px" data-action="toggleGoalPlanEdit" data-id="${g.id}">${state.goalPlanEdit[String(g.id)]?'إنهاء التعديل':'تعديل الخطة'}</button>
+        </details>
+        <details class="goal-plan goal-deposit-history">
+          <summary><span>سجل الإيداعات · ${(g.deposits||[]).length} عملية</span><span>⌄</span></summary>
+          <div class="goal-month-list">${(g.deposits||[]).length?(g.deposits||[]).map(d=>`<div class="goal-month-row"><div><strong>${esc(d.monthIdx!=null?monthIdxToLabel(Number(d.monthIdx)):(d.createdAt?new Date(d.createdAt).toLocaleDateString('ar-SA'):'إيداع'))}</strong><div class="goal-month-meta">${d.createdAt?new Date(d.createdAt).toLocaleDateString('ar-SA'):''} · ${fmt(d.amount)} ${esc(currency())}</div></div><span class="status-badge ok">مسجل</span><div class="goal-month-actions">${state.goalPlanEdit[String(g.id)]?`<button class="btn btn-ghost btn-sm" data-action="editGoalDeposit" data-id="${g.id}" data-deposit="${d.id}" data-amount="${d.amount}">تعديل</button><button class="btn btn-danger btn-sm" data-action="deleteGoalDeposit" data-id="${g.id}" data-deposit="${d.id}">حذف</button>`:''}</div></div>`).join(''):'<div class="card-sub">لا توجد إيداعات مسجلة بعد.</div>'}</div>
         </details>
         <div class="goal-actions">
           <button class="btn btn-teal btn-sm" data-action="openDepositModal" data-id="${g.id}">+ إضافة إدخار</button>
@@ -2242,38 +2288,41 @@ document.getElementById('commitmentForm').addEventListener('submit',async functi
   catch(err){dbErrorToast(err);}finally{btn.disabled=false;}
 });
 
+document.getElementById('goal-plan-mode').addEventListener('change',syncGoalPlanModeFields);
+
 document.getElementById('goalForm').addEventListener('submit', async function(e){
   e.preventDefault();
-  const id = document.getElementById('goal-id').value;
-  const name = document.getElementById('goal-name').value.trim();
-  const target = parseFloat(document.getElementById('goal-target').value.replace(/,/g,''));
-  const current = parseFloat(document.getElementById('goal-current').value.replace(/,/g,''))||0;
-  const months = parseInt(document.getElementById('goal-months').value);
-  const startMonthIdx = monthInputToIdx(document.getElementById('goal-start-month').value);
-  if(!name || !target || target<=0 || !months || months<=0){ toast('فضلاً أكمل بيانات الهدف', true); return; }
+  const id=document.getElementById('goal-id').value;
+  const name=document.getElementById('goal-name').value.trim();
+  const target=Number(document.getElementById('goal-target').value);
+  const initialAmount=Number(document.getElementById('goal-current').value)||0;
+  const planMode=document.getElementById('goal-plan-mode').value;
+  const monthlyAmount=planMode==='monthly'?Number(document.getElementById('goal-monthly-amount').value):null;
+  const startMonthIdx=monthInputToIdx(document.getElementById('goal-start-month').value);
+  const editingItem=id?state.goals.find(g=>String(g.id)===String(id)):null;
+  const keepDeposits=document.getElementById('goal-reset-choice').value==='keep';
+  const balanceForPlan=editingItem?(keepDeposits?Number(editingItem.current):0):initialAmount;
+  let months=planMode==='monthly'?Math.max(1,Math.ceil(Math.max(0,target-balanceForPlan)/monthlyAmount)):Number.parseInt(document.getElementById('goal-months').value,10);
+  if(!name||!Number.isFinite(target)||target<=0||!Number.isInteger(months)||months<1||(planMode==='monthly'&&(!Number.isFinite(monthlyAmount)||monthlyAmount<=0))){toast('فضلاً تحقق من المبلغ والمدة أو الادخار الشهري',true);return;}
+  if(months>600){toast('المدة المحسوبة تتجاوز الحد المسموح (600 شهر)',true);return;}
+  const btn=this.querySelector('button[type="submit"]');btn.disabled=true;
   try{
     if(id){
-      const item = state.goals.find(g=>String(g.id)===String(id));
-      const draft = {...item, name, target, months, startMonthIdx};
-      if(!state.demoMode && sb){await db.update('goals', item.id, draft);draft.installments=await db.loadGoalInstallments(item.id);}
-      Object.assign(item, draft);
-      toast('تم تحديث الهدف');
-    } else {
-      const draft = {name, target, current, months, startMonthIdx, deposits:[], installments:[]};
-      let saved = draft;
-      if(!state.demoMode && sb){
-        saved = await db.insert('goals', draft);
-        saved.installments = await db.loadGoalInstallments(saved.id);
-      } else {
-        saved = {...draft, id:'local-'+Date.now()};
-      }
-      state.goals.push(saved);
-      const st = engine.goalStatus(saved);
-      toast(st.ok ? 'هدف قابل للتحقيق ✓' : 'تنبيه: هذا الهدف يحتاج تعديل خطة', !st.ok);
+      const item=state.goals.find(g=>String(g.id)===String(id));if(!item)throw new Error('Goal not found');
+      if(!keepDeposits&&!confirm('تأكيد حذف جميع الإيداعات السابقة لهذا الهدف؟ لا يمكن التراجع عن هذا الإجراء.'))return;
+      const draft={...item,name,target,months,startMonthIdx,planMode,monthlyAmount};
+      if(!state.demoMode){if(!sb)throw new Error('Supabase is not configured');draft.current=await db.updateGoalPlan(item.id,draft,keepDeposits);draft.initialAmount=keepDeposits?(item.initialAmount||0):0;const finance=await db.loadGoalFinance(item.id);draft.deposits=finance.deposits.map(d=>({id:d.id,amount:Number(d.amount),monthIdx:d.month_idx,createdAt:d.created_at,installmentId:d.installment_id}));draft.installments=finance.installments;}
+      else if(!keepDeposits){draft.current=0;draft.initialAmount=0;draft.deposits=[];draft.installments=[];}
+      Object.assign(item,draft);toast(keepDeposits?'تم تحديث الخطة مع الاحتفاظ بالمدخرات':'تمت إعادة ضبط المدخرات وإنشاء الخطة من جديد');
+    }else{
+      const draft={name,target,current:initialAmount,initialAmount,months,startMonthIdx,planMode,monthlyAmount,deposits:[],installments:[]};
+      let saved=draft;
+      if(!state.demoMode&&sb){saved=await db.insert('goals',draft);saved.installments=await db.loadGoalInstallments(saved.id);}
+      else saved={...draft,id:'local-'+Date.now()};
+      state.goals.push(saved);const st=engine.goalStatus(saved);toast(st.ok?'تم إنشاء الهدف والخطة بنجاح ✓':'تم إنشاء الهدف؛ راجع المبلغ الشهري المقترح',!st.ok);
     }
-    app.closeModal('modalGoal');
-    app.renderGoals(); app.renderDashboard();
-  } catch(err){ dbErrorToast(err); }
+    app.closeModal('modalGoal');app.renderGoals();app.renderDashboard();
+  }catch(err){dbErrorToast(err);}finally{btn.disabled=false;}
 });
 
 document.getElementById('depositForm').addEventListener('submit', async function(e){
@@ -2287,10 +2336,11 @@ document.getElementById('depositForm').addEventListener('submit', async function
   submitButton.disabled = true;
   try{
     if(state.demoMode){
-      g.current = Math.round((g.current+amount)*100)/100;
+      g.current = Math.round((g.current+amount)*100)/100;g.deposits=g.deposits||[];g.deposits.push({id:'local-d-'+Date.now(),amount,monthIdx:CUR_MONTH_IDX,createdAt:new Date().toISOString()});
     } else {
       if(!sb) throw new Error('Supabase is not configured');
       g.current = await db.addGoalDeposit(g.id, amount);
+      await app.refreshGoalFinance(g);
     }
     toast('تم تسجيل الإيداع، تقدمك الآن ' + Math.min(100,Math.round((g.current/g.target)*100)) + '%');
     app.closeModal('modalDeposit');
@@ -2305,7 +2355,7 @@ document.getElementById('goalInstallmentForm').addEventListener('submit',async f
   if(!Number.isFinite(amount)||amount<=0){toast('أدخل مبلغاً صحيحاً',true);return;}
   const g=state.goals.find(x=>String(x.id)===String(goalId));if(!g)return;const btn=this.querySelector('button[type="submit"]');btn.disabled=true;
   try{
-    if(state.demoMode){g.current=Math.round((g.current+amount)*100)/100;g.installments=g.installments||[];g.installments.push({month_idx:monthIdx,paid_amount:amount,paid_at:new Date().toISOString()});}
+    if(state.demoMode){g.current=Math.round((g.current+amount)*100)/100;g.installments=g.installments||[];g.installments.push({month_idx:monthIdx,paid_amount:amount,paid_at:new Date().toISOString()});g.deposits=g.deposits||[];g.deposits.push({id:'local-d-'+Date.now(),amount,monthIdx,createdAt:new Date().toISOString()});}
     else {if(!sb)throw new Error('Supabase is not configured');g.current=await db.payGoalInstallment(g.id,monthIdx,amount);const {data,error}=await sb.from('goal_installments').select('id,goal_id,month_idx,planned_amount,paid_amount,paid_at,deposit_id').eq('goal_id',g.id);if(error)throw error;g.installments=data||[];}
     toast('تم تسجيل ادخار الشهر وإضافته إلى رصيد الهدف');app.closeModal('modalGoalInstallment');app.renderGoals();app.renderDashboard();
   }catch(err){dbErrorToast(err);}finally{btn.disabled=false;}
@@ -2358,6 +2408,8 @@ document.addEventListener('click', function(e)
     case 'payGoalMonth': app.openGoalInstallment(id,el.dataset.month); break;
     case 'unpayGoalMonth': app.unpayGoalMonth(id,el.dataset.month); break;
     case 'toggleGoalPlanEdit': app.toggleGoalPlanEdit(id); break;
+    case 'editGoalDeposit': app.editGoalDeposit(id,el.dataset.deposit,el.dataset.amount); break;
+    case 'deleteGoalDeposit': app.deleteGoalDeposit(id,el.dataset.deposit); break;
     case 'editGoalPlanMonth': app.editGoalPlanMonth(id,el.dataset.month); break;
   }
 });
