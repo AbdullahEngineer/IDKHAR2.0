@@ -930,6 +930,8 @@ footer.site-footer{border-top:1px solid var(--line);padding:26px 4px;display:fle
 
 <div class="modal-overlay hidden" id="modalCommitment"><div class="modal"><div class="modal-head"><h3>إضافة التزام أو قسط</h3><button class="modal-close" data-action="closeModal" data-modal="modalCommitment">✕</button></div><form id="commitmentForm"><div class="field"><label>اسم الالتزام</label><input id="commitment-name" required placeholder="مثال: طلب تابي / تمارا"></div><div class="field-row"><div class="field"><label>الجهة</label><select id="commitment-provider"><option value="تابي">تابي</option><option value="تمارا">تمارا</option><option value="قسط سيارة">قسط سيارة</option><option value="أخرى">أخرى</option></select></div><div class="field"><label>إجمالي المبلغ</label><input id="commitment-total" type="number" min="0.01" step="0.01" required></div></div><div class="field-row"><div class="field"><label>مبلغ القسط الشهري</label><input id="commitment-installment" type="number" min="0.01" step="0.01" required></div><div class="field"><label>عدد الأقساط</label><input id="commitment-count" type="number" min="1" step="1" required></div></div><div class="field"><label>شهر أول قسط</label><input id="commitment-start" type="month" required></div><div class="card-sub">سيُحسب القسط الأخير تلقائياً بما لا يتجاوز إجمالي المبلغ، وتُدرج الأقساط في المخططات والتقارير والتوقعات.</div><div class="modal-foot"><button class="btn btn-gold btn-block" type="submit">حفظ الالتزام</button></div></form></div></div>
 
+<div class="modal-overlay hidden" id="modalScheduleEdit"><div class="modal"><div class="modal-head"><h3 id="scheduleEditTitle">تعديل القسط</h3><button class="modal-close" data-action="closeModal" data-modal="modalScheduleEdit">✕</button></div><form id="scheduleEditForm"><input type="hidden" id="scheduleEditKind"><input type="hidden" id="scheduleEditEntity"><input type="hidden" id="scheduleEditMonth"><div class="field"><label for="scheduleEditAmount">المبلغ (ر.س)</label><input id="scheduleEditAmount" type="number" min="0.01" step="0.01" required></div><div class="field" id="scheduleEditDateWrap"><label for="scheduleEditDate">تاريخ الاستحقاق</label><input id="scheduleEditDate" type="date"></div><div class="card-sub" id="scheduleEditHint">سيتم تحديث الحسابات والمخططات بعد الحفظ.</div><div class="modal-foot"><button class="btn btn-gold btn-block" type="submit">حفظ التعديل</button></div></form></div></div>
+
 <div class="toast-stack" id="toastStack"></div>
 
 <script>
@@ -990,8 +992,8 @@ const db = {
     toDb: e => ({name:e.name, amount:e.amount, category:e.category, type:e.type, duration:e.duration, start_month_idx:e.startMonthIdx, revisions:e.revisions||[]}),
   },
   commitments: {
-    fromDb: r => ({id:r.id,name:r.name,provider:r.provider,totalAmount:Number(r.total_amount),installmentAmount:Number(r.installment_amount),installmentCount:Number(r.installment_count),startMonthIdx:Number(r.start_month_idx),paidMonths:r.paid_months||[]}),
-    toDb: c => ({name:c.name,provider:c.provider,total_amount:c.totalAmount,installment_amount:c.installmentAmount,installment_count:c.installmentCount,start_month_idx:c.startMonthIdx,paid_months:c.paidMonths||[]}),
+    fromDb: r => ({id:r.id,name:r.name,provider:r.provider,totalAmount:Number(r.total_amount),installmentAmount:Number(r.installment_amount),installmentCount:Number(r.installment_count),startMonthIdx:Number(r.start_month_idx),paidMonths:r.paid_months||[],installmentDetails:r.installment_details||{}}),
+    toDb: c => ({name:c.name,provider:c.provider,total_amount:c.totalAmount,installment_amount:c.installmentAmount,installment_count:c.installmentCount,start_month_idx:c.startMonthIdx,paid_months:c.paidMonths||[],installment_details:c.installmentDetails||{}}),
   },
   goals: {
     fromDb: (r, deposits=[], installments=[]) => ({id:r.id, name:r.name, target:Number(r.target), current:Number(r.initial_amount)+deposits.reduce((sum,d)=>sum+Number(d.amount),0), months:r.months, startMonthIdx:r.start_month_idx, deposits:deposits.map(d=>({amount:Number(d.amount),monthIdx:d.month_idx})), installments}),
@@ -1062,6 +1064,17 @@ const db = {
     const {error}=await sb.from('commitments').update({paid_months:paidMonths}).eq('id',id).eq('user_id',state.session.user.id);
     if(error) throw error;
   },
+  async updateCommitmentDetails(id,details){
+    const {error}=await sb.from('commitments').update({installment_details:details}).eq('id',id).eq('user_id',state.session.user.id);
+    if(error) throw error;
+  },
+  async saveGoalInstallmentPlan(goalId,monthIdx,amount){
+    const {data:existing,error:readError}=await sb.from('goal_installments').select('id,paid_at').eq('goal_id',Number(goalId)).eq('month_idx',Number(monthIdx)).maybeSingle();
+    if(readError) throw readError;
+    if(existing?.paid_at) throw new Error('لا يمكن تعديل خطة شهر تم تأكيد ادخاره');
+    if(existing){const {error}=await sb.from('goal_installments').update({planned_amount:amount}).eq('id',existing.id);if(error)throw error;}
+    else {const {error}=await sb.from('goal_installments').insert({goal_id:Number(goalId),month_idx:Number(monthIdx),planned_amount:amount,paid_amount:0,paid_at:null,deposit_id:null});if(error)throw error;}
+  },
   async removeCommitment(id){const {error}=await sb.from('commitments').delete().eq('id',id).eq('user_id',state.session.user.id);if(error)throw error;},
   async addGoalDeposit(goalId,amount){
     const {error} = await sb.rpc('fn_add_deposit',{p_goal_id:Number(goalId),p_amount:amount});
@@ -1125,6 +1138,8 @@ let state = {
   commitments: [],         // scheduled installments; included in all expense calculations
   goals: [],              // {id,name,target,current,months,startMonthIdx,deposits,installments}
   goalPlanEdit: {},
+  commitmentExpanded: {},
+  scheduleEditContext: null,
 };
 
 const now = new Date();
@@ -1141,8 +1156,9 @@ function fmt(n){
 }
 function monthInputValue(idx){const y=Math.floor(idx/12),m=(idx%12)+1;return `${y}-${String(m).padStart(2,'0')}`;}
 function monthInputToIdx(value){if(!value)return CUR_MONTH_IDX;const [y,m]=value.split('-').map(Number);return y*12+(m-1);}
-function goalInstallmentRows(g){const paid=new Map((g.installments||[]).filter(x=>x.paid_at).map(x=>[Number(x.month_idx),x]));const rows=[];for(let i=0;i<Number(g.months);i++){const monthIdx=Number(g.startMonthIdx)+i;rows.push({monthIdx,paid:paid.get(monthIdx)||null});}return rows;}
+function goalInstallmentRows(g){const byMonth=new Map((g.installments||[]).map(x=>[Number(x.month_idx),x]));const rows=[];for(let i=0;i<Number(g.months);i++){const monthIdx=Number(g.startMonthIdx)+i;const record=byMonth.get(monthIdx)||null;rows.push({monthIdx,paid:record&&record.paid_at?record:null,record});}return rows;}
 function goalPlanAmount(g){const rows=goalInstallmentRows(g);const remaining=Math.max(0,Number(g.target)-Number(g.current));const open=rows.filter(x=>!x.paid);return open.length?remaining/open.length:0;}
+function goalMonthPlanAmount(g,row){return row.record&&Number(row.record.planned_amount)>0?Number(row.record.planned_amount):goalPlanAmount(g);}
 function currency(){ return (state.user && state.user.currency) || 'ر.س'; }
 
 /* =========================================================================
@@ -1226,6 +1242,9 @@ const engine = {
   commitmentAmount(c, monthIdx){
     const offset=monthIdx-Number(c.startMonthIdx);
     if(offset<0 || offset>=Number(c.installmentCount)) return 0;
+    const detail=(c.installmentDetails||{})[String(monthIdx)]||{};
+    if(detail.cancelled) return 0;
+    if(Number.isFinite(Number(detail.amount)) && detail.amount!=='' && detail.amount!=null) return Math.max(0,Number(detail.amount));
     const paidBefore=Number(c.installmentAmount)*Math.max(0,Number(c.installmentCount)-1);
     const finalAmount=Math.max(0,Number(c.totalAmount)-paidBefore);
     return offset===Number(c.installmentCount)-1 ? Math.min(Number(c.installmentAmount),finalAmount) : Math.min(Number(c.installmentAmount),Number(c.totalAmount)-offset*Number(c.installmentAmount));
@@ -1783,9 +1802,25 @@ const app = {
     }
     const list=document.getElementById('commitmentList');
     if(!state.commitments.length){list.innerHTML='<div class="empty-state"><div class="es-icon">📑</div><h4>لا توجد التزامات مسجلة</h4><p>أضف أقساط تابي وتمارا أو أي التزام شهري ليظهر في كل الحسابات.</p></div>';return;}
-    list.innerHTML=state.commitments.map(c=>{const amount=engine.commitmentAmount(c,CUR_MONTH_IDX);const paid=(c.paidMonths||[]).includes(CUR_MONTH_IDX);const end=c.startMonthIdx+c.installmentCount-1;return `<div class="item-row"><div class="ir-icon">📑</div><div class="ir-main"><div class="ir-title">${esc(c.name)}</div><div class="ir-meta"><span class="ir-tag">${esc(c.provider)}</span><span class="ir-tag">${c.installmentCount} أقساط</span><span class="ir-tag">${esc(monthIdxToLabel(c.startMonthIdx))} – ${esc(monthIdxToLabel(end))}</span><span class="ir-tag">${paid?'تم تأكيد الدفع':'قسط الشهر غير مؤكد'}</span></div></div><div class="ir-amount">${fmt(amount)} ${esc(currency())}</div><div class="ir-actions">${amount?`<button class="btn btn-ghost btn-sm" data-action="toggleCommitmentPaid" data-id="${esc(c.id)}">${paid?'إلغاء التأكيد':'تأكيد الدفع'}</button>`:''}<button class="btn btn-danger btn-sm" data-action="deleteCommitment" data-id="${esc(c.id)}">حذف</button></div></div>`;}).join('');
+    list.innerHTML=state.commitments.map(c=>{const amount=engine.commitmentAmount(c,CUR_MONTH_IDX);const paid=(c.paidMonths||[]).map(Number).includes(CUR_MONTH_IDX);const end=c.startMonthIdx+c.installmentCount-1;const expanded=!!state.commitmentExpanded[String(c.id)];const rows=Array.from({length:Number(c.installmentCount)},(_,i)=>{const monthIdx=Number(c.startMonthIdx)+i;const detail=(c.installmentDetails||{})[String(monthIdx)]||{};const due=detail.dueDate||`${monthInputValue(monthIdx)}-01`;const value=engine.commitmentAmount(c,monthIdx);const isPaid=(c.paidMonths||[]).map(Number).includes(monthIdx);const cancelled=!!detail.cancelled;return `<div class="goal-month-row"><div><strong>${esc(monthIdxToLabel(monthIdx))}</strong><div class="goal-month-meta">${fmt(value)} ${esc(currency())} · الاستحقاق ${esc(due)}${cancelled?' · ملغي':''}</div></div><span class="status-badge ${isPaid?'ok':cancelled?'warn':'warn'}">${isPaid?'مدفوع':cancelled?'ملغي':'مستحق'}</span><div class="goal-month-actions">${!cancelled?`<button class="btn ${isPaid?'btn-ghost':'btn-teal'} btn-sm" data-action="toggleCommitmentPaid" data-id="${esc(c.id)}" data-month="${monthIdx}">${isPaid?'إلغاء الدفع':'تأكيد الدفع'}</button>`:''}<button class="btn btn-ghost btn-sm" data-action="editCommitmentInstallment" data-id="${esc(c.id)}" data-month="${monthIdx}">تعديل</button>${!isPaid?`<button class="btn btn-danger btn-sm" data-action="cancelCommitmentInstallment" data-id="${esc(c.id)}" data-month="${monthIdx}">${cancelled?'استعادة القسط':'حذف القسط'}</button>`:''}</div></div>`;}).join('');return `<div class="card commitment-card"><div class="item-row"><div class="ir-icon">📑</div><div class="ir-main"><div class="ir-title">${esc(c.name)}</div><div class="ir-meta"><span class="ir-tag">${esc(c.provider)}</span><span class="ir-tag">${c.installmentCount} أقساط</span><span class="ir-tag">${esc(monthIdxToLabel(c.startMonthIdx))} – ${esc(monthIdxToLabel(end))}</span></div></div><div class="ir-amount">${fmt(amount)} ${esc(currency())}</div><div class="ir-actions"><button class="btn btn-ghost btn-sm" aria-expanded="${expanded}" data-action="toggleCommitmentDetails" data-id="${esc(c.id)}">${expanded?'إخفاء الأقساط ▲':'عرض الأقساط ▼'}</button><button class="btn btn-danger btn-sm" data-action="deleteCommitment" data-id="${esc(c.id)}">حذف الالتزام</button></div></div>${expanded?`<div class="goal-month-list">${rows}</div>`:''}</div>`;}).join('');
   },
-  async toggleCommitmentPaid(id){const c=state.commitments.find(x=>String(x.id)===String(id));if(!c)return;const months=new Set(c.paidMonths||[]);months.has(CUR_MONTH_IDX)?months.delete(CUR_MONTH_IDX):months.add(CUR_MONTH_IDX);const next=[...months];try{if(!state.demoMode){if(!sb)throw new Error('Supabase is not configured');await db.updateCommitment(c.id,next);}c.paidMonths=next;this.renderBudget();this.renderDashboard();toast('تم تحديث حالة القسط؛ لم تتم إضافته كمصروف ثانٍ.');}catch(err){dbErrorToast(err);}},
+  toggleCommitmentDetails(id){state.commitmentExpanded[String(id)]=!state.commitmentExpanded[String(id)];this.renderBudget();},
+  async toggleCommitmentPaid(id,monthIdx){const c=state.commitments.find(x=>String(x.id)===String(id));if(!c)return;const idx=Number(monthIdx);const months=new Set((c.paidMonths||[]).map(Number));months.has(idx)?months.delete(idx):months.add(idx);const next=[...months];try{if(!state.demoMode){if(!sb)throw new Error('Supabase is not configured');await db.updateCommitment(c.id,next);}c.paidMonths=next;this.renderBudget();this.renderDashboard();this.renderReports();toast('تم تحديث حالة القسط دون إنشاء مصروف مكرر.');}catch(err){dbErrorToast(err);}},
+  openScheduleEdit(kind,id,monthIdx){
+    const idx=Number(monthIdx);let amount=0,date='';
+    if(kind==='commitment'){const c=state.commitments.find(x=>String(x.id)===String(id));if(!c)return;const d=(c.installmentDetails||{})[String(idx)]||{};amount=engine.commitmentAmount(c,idx);date=d.dueDate||`${monthInputValue(idx)}-01`;}
+    else{const g=state.goals.find(x=>String(x.id)===String(id));if(!g)return;const row=goalInstallmentRows(g).find(x=>Number(x.monthIdx)===idx);if(row?.paid){toast('ألغِ تأكيد الادخار أولاً قبل تعديل مبلغ الشهر',true);return;}amount=goalMonthPlanAmount(g,row||{monthIdx:idx,record:null});}
+    state.scheduleEditContext={kind,id,monthIdx:idx};document.getElementById('scheduleEditKind').value=kind;document.getElementById('scheduleEditEntity').value=id;document.getElementById('scheduleEditMonth').value=idx;document.getElementById('scheduleEditAmount').value=Number(amount).toFixed(2);document.getElementById('scheduleEditTitle').textContent=kind==='commitment'?'تعديل القسط':'تعديل مبلغ الادخار';document.getElementById('scheduleEditDateWrap').style.display=kind==='commitment'?'':'none';document.getElementById('scheduleEditDate').value=date;document.getElementById('scheduleEditHint').textContent=kind==='commitment'?'سيُحدّث هذا القسط في الالتزامات والميزانية والمخططات والتوقعات.':'سيُحدّث المبلغ المخطط لهذا الشهر في خطة الهدف.';document.getElementById('modalScheduleEdit').classList.remove('hidden');
+  },
+  async saveScheduleEdit(){
+    const ctx=state.scheduleEditContext;if(!ctx)return;const amount=Number(document.getElementById('scheduleEditAmount').value);if(!Number.isFinite(amount)||amount<=0){toast('أدخل مبلغاً أكبر من صفر',true);return;}
+    try{
+      if(ctx.kind==='commitment'){const c=state.commitments.find(x=>String(x.id)===String(ctx.id));if(!c)return;const dueDate=document.getElementById('scheduleEditDate').value;if(!dueDate){toast('حدد تاريخ الاستحقاق',true);return;}const key=String(ctx.monthIdx),old=(c.installmentDetails||{})[key]||{},details={...(c.installmentDetails||{}),[key]:{...old,amount,dueDate,cancelled:false}};if(!state.demoMode){if(!sb)throw new Error('Supabase is not configured');await db.updateCommitmentDetails(c.id,details);}c.installmentDetails=details;this.renderBudget();
+      }else{const g=state.goals.find(x=>String(x.id)===String(ctx.id));if(!g)return;if(state.demoMode){g.installments=g.installments||[];let rec=g.installments.find(x=>Number(x.month_idx)===ctx.monthIdx);if(!rec){rec={goal_id:g.id,month_idx:ctx.monthIdx,planned_amount:amount,paid_amount:0,paid_at:null,deposit_id:null};g.installments.push(rec);}else rec.planned_amount=amount;}else{if(!sb)throw new Error('Supabase is not configured');await db.saveGoalInstallmentPlan(g.id,ctx.monthIdx,amount);g.installments=await db.loadGoalInstallments(g.id);}this.renderGoals();}
+      this.closeModal('modalScheduleEdit');this.renderDashboard();this.renderReports();toast('تم حفظ التعديل وتحديث الحسابات والمخططات');
+    }catch(err){dbErrorToast(err);}
+  },
+  async cancelCommitmentInstallment(id,monthIdx){const c=state.commitments.find(x=>String(x.id)===String(id));if(!c)return;const key=String(monthIdx),old=(c.installmentDetails||{})[key]||{},nextCancelled=!old.cancelled;if(nextCancelled&&(c.paidMonths||[]).map(Number).includes(Number(monthIdx))){toast('ألغِ تأكيد الدفع أولاً قبل إلغاء القسط',true);return;}const details={...(c.installmentDetails||{}),[key]:{...old,cancelled:nextCancelled}};try{if(!state.demoMode){if(!sb)throw new Error('Supabase is not configured');await db.updateCommitmentDetails(c.id,details);}c.installmentDetails=details;this.renderBudget();this.renderDashboard();this.renderReports();toast(nextCancelled?'تم إلغاء القسط من الحسابات':'تمت استعادة القسط');}catch(err){dbErrorToast(err);}},
   async deleteCommitment(id){const c=state.commitments.find(x=>String(x.id)===String(id));if(!c)return;if(!confirm('هل تريد حذف هذا الالتزام؟'))return;try{if(!state.demoMode){if(!sb)throw new Error('Supabase is not configured');await db.removeCommitment(c.id);}state.commitments=state.commitments.filter(x=>String(x.id)!==String(id));this.renderBudget();this.renderDashboard();toast('تم حذف الالتزام');}catch(err){dbErrorToast(err);}},
 
   /* ---------- GOALS ---------- */
@@ -1820,7 +1855,7 @@ const app = {
   },
   openGoalInstallment(goalId,monthIdx){
     const g=state.goals.find(x=>String(x.id)===String(goalId)); if(!g)return;
-    const planned=goalPlanAmount(g);
+    const planned=goalMonthPlanAmount(g,goalInstallmentRows(g).find(r=>Number(r.monthIdx)===Number(monthIdx))||{monthIdx:Number(monthIdx),record:null});
     document.getElementById('installment-goal-id').value=goalId;
     document.getElementById('installment-month-idx').value=monthIdx;
     document.getElementById('installment-amount').value=planned.toFixed(2);
@@ -1829,6 +1864,7 @@ const app = {
     document.getElementById('modalGoalInstallment').classList.remove('hidden');
   },
   toggleGoalPlanEdit(goalId){state.goalPlanEdit[String(goalId)]=!state.goalPlanEdit[String(goalId)];this.renderGoals();},
+  editGoalPlanMonth(goalId,monthIdx){this.openScheduleEdit('goal',goalId,monthIdx);},
   async unpayGoalMonth(goalId,monthIdx){
     const g=state.goals.find(x=>String(x.id)===String(goalId));if(!g)return;
     if(!confirm('سيتم عكس إيداع هذا الشهر وخصمه من رصيد الهدف. هل تريد المتابعة؟'))return;
@@ -1865,7 +1901,7 @@ const app = {
         ${!st.ok ? `<div class="goal-suggestion">لتصل لهدفك، يحتاج تزيد المدة لنحو <strong>${Math.ceil((g.target-g.current)/Math.max(engine.surplus(CUR_MONTH_IDX),1))}</strong> شهر إضافي، أو تقلل مصاريفك بمقدار <strong class="num">${fmt(st.deficit)} ${esc(currency())}</strong> شهرياً.</div>` : ''}
         <details class="goal-plan">
           <summary><span>خطة الادخار الشهرية · ${goalInstallmentRows(g).filter(x=>x.paid).length} من ${g.months} أشهر مكتملة</span><span>⌄</span></summary>
-          <div class="goal-month-list">${goalInstallmentRows(g).map(row=>{const done=!!row.paid;const amount=done?Number(row.paid.paid_amount):goalPlanAmount(g);return `<div class="goal-month-row"><div><strong>${esc(monthIdxToLabel(row.monthIdx))}</strong><div class="goal-month-meta">${done?'المبلغ المدخر: '+fmt(amount):'المطلوب حالياً: '+fmt(amount)} ${esc(currency())}</div></div><span class="status-badge ${done?'ok':'warn'}">${done?'مكتمل':'غير مكتمل'}</span><div class="goal-month-actions">${done?`<span aria-label="مكتمل">✓</span>${state.goalPlanEdit[String(g.id)]?`<button class="btn btn-ghost btn-sm goal-plan-edit" data-action="unpayGoalMonth" data-id="${g.id}" data-month="${row.monthIdx}">إلغاء</button>`:''}`:`<button class="btn btn-teal btn-sm" data-action="payGoalMonth" data-id="${g.id}" data-month="${row.monthIdx}">إيداع الشهر</button>`}</div></div>`;}).join('')}</div>
+          <div class="goal-month-list">${goalInstallmentRows(g).map(row=>{const done=!!row.paid;const amount=done?Number(row.paid.paid_amount):goalMonthPlanAmount(g,row);return `<div class="goal-month-row"><div><strong>${esc(monthIdxToLabel(row.monthIdx))}</strong><div class="goal-month-meta">${done?'المبلغ المدخر: '+fmt(amount):'المبلغ المخطط: '+fmt(amount)} ${esc(currency())}</div></div><span class="status-badge ${done?'ok':'warn'}">${done?'مكتمل':'غير مكتمل'}</span><div class="goal-month-actions">${done?`<span aria-label="مكتمل">✓</span>${state.goalPlanEdit[String(g.id)]?`<button class="btn btn-ghost btn-sm" data-action="unpayGoalMonth" data-id="${g.id}" data-month="${row.monthIdx}">إلغاء التأكيد</button>`:''}`:`<button class="btn btn-teal btn-sm" data-action="payGoalMonth" data-id="${g.id}" data-month="${row.monthIdx}">تأكيد الادخار</button>${state.goalPlanEdit[String(g.id)]?`<button class="btn btn-ghost btn-sm" data-action="editGoalPlanMonth" data-id="${g.id}" data-month="${row.monthIdx}">تعديل المبلغ</button>`:''}`}</div></div>`;}).join('')}</div>
           <button class="btn btn-ghost btn-sm goal-plan-edit" style="margin-top:10px" data-action="toggleGoalPlanEdit" data-id="${g.id}">${state.goalPlanEdit[String(g.id)]?'إنهاء التعديل':'تعديل الخطة'}</button>
         </details>
         <div class="goal-actions">
@@ -2196,6 +2232,8 @@ document.getElementById('expenseForm').addEventListener('submit', async function
   } catch(err){ dbErrorToast(err); }
 });
 
+document.getElementById('scheduleEditForm').addEventListener('submit',function(e){e.preventDefault();app.saveScheduleEdit();});
+
 document.getElementById('commitmentForm').addEventListener('submit',async function(e){
   e.preventDefault();const name=document.getElementById('commitment-name').value.trim(),provider=document.getElementById('commitment-provider').value,totalAmount=Number(document.getElementById('commitment-total').value),installmentAmount=Number(document.getElementById('commitment-installment').value),installmentCount=parseInt(document.getElementById('commitment-count').value,10),startMonthIdx=monthInputToIdx(document.getElementById('commitment-start').value);
   if(!name||totalAmount<=0||installmentAmount<=0||installmentCount<1||installmentAmount*(installmentCount-1)>=totalAmount||installmentAmount*installmentCount<totalAmount){toast('تحقق من البيانات: مجموع الأقساط يجب أن يغطي إجمالي المبلغ',true);return;}
@@ -2301,7 +2339,10 @@ document.addEventListener('click', function(e)
     case 'openCommitmentModal': app.openCommitmentModal(); break;
     case 'saveMonthlyBudget': app.saveMonthlyBudget(); break;
     case 'saveCategoryLimit': app.saveCategoryLimit(); break;
-    case 'toggleCommitmentPaid': app.toggleCommitmentPaid(id); break;
+    case 'toggleCommitmentPaid': app.toggleCommitmentPaid(id,el.dataset.month); break;
+    case 'toggleCommitmentDetails': app.toggleCommitmentDetails(id); break;
+    case 'editCommitmentInstallment': app.openScheduleEdit('commitment',id,el.dataset.month); break;
+    case 'cancelCommitmentInstallment': app.cancelCommitmentInstallment(id,el.dataset.month); break;
     case 'deleteCommitment': app.deleteCommitment(id); break;
     case 'filterExpenses': app.filterExpenses(el); break;
     case 'saveProfile': app.saveProfile(); break;
@@ -2317,6 +2358,7 @@ document.addEventListener('click', function(e)
     case 'payGoalMonth': app.openGoalInstallment(id,el.dataset.month); break;
     case 'unpayGoalMonth': app.unpayGoalMonth(id,el.dataset.month); break;
     case 'toggleGoalPlanEdit': app.toggleGoalPlanEdit(id); break;
+    case 'editGoalPlanMonth': app.editGoalPlanMonth(id,el.dataset.month); break;
   }
 });
 
