@@ -752,8 +752,12 @@ footer.site-footer{border-top:1px solid var(--line);padding:26px 4px;display:fle
     <section id="page-budget" class="page hidden">
       <div class="topbar"><div><h1>الميزانيات والالتزامات</h1><div class="tb-sub">ميزانية الشهر مع احتساب الأقساط والالتزامات في كل الحسابات</div></div><button class="btn btn-gold" data-action="openCommitmentModal">+ إضافة التزام / قسط</button></div>
       <div class="grid-2">
-        <div class="card"><h3>ميزانية الشهر الحالي</h3><div class="field"><label for="monthlyBudgetInput">حد الميزانية الشهرية</label><input id="monthlyBudgetInput" type="number" min="0" step="0.01" placeholder="أدخل مبلغ الميزانية"></div><button class="btn btn-gold" data-action="saveMonthlyBudget">حفظ الميزانية</button><div class="card-sub" id="budgetMonthLabel" style="margin-top:12px;"></div></div>
+        <div class="card"><h3>ميزانية الشهر الحالي</h3><div class="field"><label for="monthlyBudgetInput">حد الميزانية الشهرية</label><input id="monthlyBudgetInput" type="number" min="0" step="0.01" placeholder="أدخل مبلغ الميزانية"></div><div class="field" style="margin-top:12px;"><label for="rolloverMode">ترحيل فائض أو عجز الشهر السابق</label><select id="rolloverMode"><option value="none">بدون ترحيل</option><option value="surplus">ترحيل الفائض فقط</option><option value="deficit">ترحيل العجز فقط</option><option value="both">ترحيل الفائض والعجز</option></select><div class="hint">الترحيل من الشهر السابق فقط عند وجود ميزانية محفوظة له.</div></div><button class="btn btn-gold" data-action="saveMonthlyBudget">حفظ الميزانية</button><div class="card-sub" id="budgetMonthLabel" style="margin-top:12px;"></div></div>
         <div class="card"><h3>ملخص الميزانية</h3><div class="item-row"><div class="ir-main"><div class="ir-title">إجمالي المصاريف والالتزامات</div></div><div class="ir-amount num" id="budgetSpent">0</div></div><div class="item-row"><div class="ir-main"><div class="ir-title">المتبقي</div></div><div class="ir-amount num" id="budgetRemaining">—</div></div><div class="item-row"><div class="ir-main"><div class="ir-title">نسبة الاستخدام</div></div><div class="ir-amount num" id="budgetPercent">—</div></div><div class="card-sub">كل قسط مجدول يُحتسب مرة واحدة في شهر استحقاقه، سواء تم تأكيد الدفع أم لا.</div></div>
+      </div>
+      <div class="grid-2" style="margin-top:18px;">
+        <div class="card"><h3>حدود التصنيفات الشهرية</h3><p class="card-sub">لكل تصنيف حد مستقل دون حذف المصروفات الحالية.</p><div class="field-row"><div class="field"><label for="limitCategory">التصنيف</label><select id="limitCategory"><option value="سكن">سكن</option><option value="بنزين">بنزين</option><option value="فواتير">فواتير</option><option value="تسوق">تسوق</option><option value="ترفيه">ترفيه</option><option value="التزامات">التزامات</option><option value="أخرى">أخرى</option></select></div><div class="field"><label for="limitAmount">الحد (ر.س)</label><input id="limitAmount" type="number" min="0" step="0.01" placeholder="مثال: 800"></div></div><button class="btn btn-teal btn-sm" data-action="saveCategoryLimit">حفظ حد التصنيف</button><div id="categoryLimitsList" class="item-list" style="margin-top:14px;"></div></div>
+        <div class="card"><h3>تحليل التجاوز وخطة المعالجة</h3><p class="card-sub">توصيات حسابية تراعي الالتزامات والضروريات، ولا تغيّر الميزانية دون موافقتك.</p><div id="budgetAdvice" aria-live="polite"></div><div id="budgetRollover" class="card-sub"></div></div>
       </div>
       <div class="card" style="margin-top:18px;"><div class="list-toolbar"><div><h3 style="margin:0;">الالتزامات والأقساط</h3><div class="card-sub">تابي، تمارا، أقساط السيارات، وأي التزام متكرر</div></div></div><div id="commitmentList" class="item-list"></div></div>
     </section>
@@ -859,6 +863,7 @@ footer.site-footer{border-top:1px solid var(--line);padding:26px 4px;display:fle
         <div class="field"><label>التصنيف</label>
           <select id="expense-category">
             <option value="سكن">سكن</option>
+            <option value="بنزين">بنزين</option>
             <option value="فواتير">فواتير</option>
             <option value="تسوق">تسوق</option>
             <option value="ترفيه">ترفيه</option>
@@ -1002,10 +1007,12 @@ const db = {
       sb.from('goal_installments').select('id,goal_id,month_idx,planned_amount,paid_amount,paid_at,deposit_id').order('month_idx'),
       sb.from('monthly_budgets').select('*').eq('month_idx',CUR_MONTH_IDX).maybeSingle(),
       sb.from('commitments').select('*').order('id'),
+      sb.from('budget_category_limits').select('category,amount').eq('month_idx',CUR_MONTH_IDX),
+      sb.from('monthly_budgets').select('amount,rollover_mode').eq('month_idx',CUR_MONTH_IDX-1).maybeSingle(),
     ]);
     const failed = queries.find(r=>r.error);
     if(failed) throw failed.error;
-    const [profile, income, expenses, goals, deposits, installments, monthlyBudget, commitments] = queries.map(x=>x.data);
+    const [profile, income, expenses, goals, deposits, installments, monthlyBudget, commitments, categoryLimits, previousBudget] = queries.map(x=>x.data);
     if(!profile) throw new Error('Missing profile for the logged-in account');
     state.user = {id:profile.id, name:profile.name, email:state.session.user.email, currency:profile.currency};
     state.onboarded = !!profile.onboarded;
@@ -1017,6 +1024,9 @@ const db = {
     (installments||[]).forEach(x=>byGoalInstallments.set(String(x.goal_id), [...(byGoalInstallments.get(String(x.goal_id))||[]),x]));
     state.goals = (goals||[]).map(g=>this.goals.fromDb(g,byGoal.get(String(g.id))||[],byGoalInstallments.get(String(g.id))||[]));
     state.monthlyBudget = monthlyBudget ? Number(monthlyBudget.amount) : null;
+    state.budgetMode = monthlyBudget?.rollover_mode || 'none';
+    state.previousBudget = previousBudget ? Number(previousBudget.amount) : null;
+    state.categoryLimits = (categoryLimits||[]).map(x=>({category:x.category,amount:Number(x.amount)}));
     state.commitments = (commitments||[]).map(this.commitments.fromDb);
   },
   async insert(table,obj){
@@ -1035,8 +1045,12 @@ const db = {
     if(error) throw error;
     if(!data?.length) throw new Error('No record was updated');
   },
-  async saveMonthlyBudget(amount){
-    const {error}=await sb.from('monthly_budgets').upsert({user_id:state.session.user.id,month_idx:CUR_MONTH_IDX,amount},{onConflict:'user_id,month_idx'});
+  async saveMonthlyBudget(amount,rolloverMode){
+    const {error}=await sb.from('monthly_budgets').upsert({user_id:state.session.user.id,month_idx:CUR_MONTH_IDX,amount,rollover_mode:rolloverMode},{onConflict:'user_id,month_idx'});
+    if(error) throw error;
+  },
+  async saveCategoryLimit(category,amount){
+    const {error}=await sb.from('budget_category_limits').upsert({user_id:state.session.user.id,month_idx:CUR_MONTH_IDX,category,amount},{onConflict:'user_id,month_idx,category'});
     if(error) throw error;
   },
   async addCommitment(obj){
@@ -1089,6 +1103,7 @@ function dbErrorToast(err){
 ========================================================================= */
 const CATEGORY_META = {
   'سكن':      {color:'#D9A441', icon:'🏠'},
+  'بنزين':    {color:'#E8C077', icon:'⛽'},
   'فواتير':   {color:'#3FA796', icon:'💡'},
   'تسوق':     {color:'#E2604F', icon:'🛍️'},
   'ترفيه':    {color:'#8D93BC', icon:'🎬'},
@@ -1104,6 +1119,9 @@ let state = {
   income: [],             // {id,name,amount,recurrence,months,day,createdMonthIdx,revisions:[{effectiveMonthIdx,...}]}
   expenses: [],           // {id,name,amount,category,type,duration,startMonthIdx,revisions:[{effectiveMonthIdx,...}]}
   monthlyBudget: null,
+  budgetMode: "none",
+  previousBudget: null,
+  categoryLimits: [],
   commitments: [],         // scheduled installments; included in all expense calculations
   goals: [],              // {id,name,target,current,months,startMonthIdx,deposits,installments}
   goalPlanEdit: {},
@@ -1255,6 +1273,38 @@ const engine = {
   }
 };
 
+
+/* Phase 03: category budgets, planning alerts and optional previous-month adjustment.
+   The monthly commitments stay in the 'التزامات' category exactly once. */
+const budgetAdvisor={
+  categories(){return engine.expensesByCategory(CUR_MONTH_IDX);},
+  adjustment(){
+    if(state.previousBudget==null || state.budgetMode==='none') return 0;
+    const delta=state.previousBudget-engine.monthlyExpenses(CUR_MONTH_IDX-1);
+    if(state.budgetMode==='surplus') return Math.max(0,delta);
+    if(state.budgetMode==='deficit') return Math.min(0,delta);
+    if(state.budgetMode==='both') return delta;
+    return 0;
+  },
+  availableBudget(){return state.monthlyBudget==null?null:Math.max(0,state.monthlyBudget+this.adjustment());},
+  options(){
+    const spent=this.categories(), limits=new Map(state.categoryLimits.map(c=>[c.category,c.amount]));
+    return Object.entries(spent).filter(([category])=>limits.has(category)).map(([category,value])=>({category,spent:value,limit:limits.get(category),over:Math.max(0,value-limits.get(category))}));
+  },
+  advice(){
+    const limits=new Map(state.categoryLimits.map(c=>[c.category,c.amount]));
+    const actual=this.categories(); const excess=this.options().filter(x=>x.over>0).sort((a,b)=>b.over-a.over);
+    const total=this.availableBudget();const totalExcess=total==null?0:Math.max(0,engine.monthlyExpenses(CUR_MONTH_IDX)-total);
+    const sumExcess=excess.reduce((n,x)=>n+x.over,0);
+    const required=Math.max(sumExcess,totalExcess);
+    const flexible=['ترفيه','تسوق','أخرى'];
+    const candidates=flexible.filter(c=>limits.has(c)).map(c=>({category:c,spare:Math.max(0,limits.get(c)-(actual[c]||0))})).filter(c=>c.spare>0).sort((a,b)=>b.spare-a.spare);
+    let left=required; const changes=[];
+    for(const c of candidates){const amount=Math.min(left,c.spare);if(amount>0.001){changes.push({...c,amount});left=Math.max(0,left-amount);}}
+    return {excess,required,changes,uncovered:left};
+  }
+};
+
 /* =========================================================================
    ROUTER
 ========================================================================= */
@@ -1399,6 +1449,9 @@ const app = {
       {id:'d9', name:'اشتراكات متنوعة', amount:150, category:'أخرى', type:'fixed', duration:12, startMonthIdx: CUR_MONTH_IDX-1, revisions:[]},
     ];
     state.monthlyBudget = 9000;
+    state.budgetMode='none';
+    state.previousBudget=null;
+    state.categoryLimits=[{category:'سكن',amount:4000},{category:'فواتير',amount:800},{category:'تسوق',amount:1100},{category:'ترفيه',amount:750},{category:'التزامات',amount:2000}];
     state.commitments = [
       {id:'c1',name:'طلب إلكترونيات',provider:'تابي',totalAmount:1200,installmentAmount:300,installmentCount:4,startMonthIdx:CUR_MONTH_IDX-1,paidMonths:[]},
       {id:'c2',name:'مشتريات منزلية',provider:'تمارا',totalAmount:800,installmentAmount:200,installmentCount:4,startMonthIdx:CUR_MONTH_IDX,paidMonths:[]}
@@ -1429,7 +1482,7 @@ const app = {
     if(sb && state.session) { try { await sb.auth.signOut(); } catch(err){ console.error(err); } }
     state.session = null; state.demoMode = false;
     state.user = null; state.onboarded = false;
-    state.income = []; state.expenses = []; state.commitments=[]; state.monthlyBudget=null; state.goals = [];
+    state.income = []; state.expenses = []; state.commitments=[]; state.monthlyBudget=null;state.budgetMode="none";state.previousBudget=null;state.categoryLimits=[]; state.goals = [];
     router.go('landing');
   },
 
@@ -1476,10 +1529,10 @@ const app = {
     document.getElementById('kpiSurplus').textContent = fmt(sur) + ' ' + currency();
     document.getElementById('kpiIncomeNote').textContent = state.income.length + ' مصدر دخل نشط';
     document.getElementById('kpiExpenseNote').textContent = state.expenses.length + ' مصروف + ' + state.commitments.length + ' التزام مجدول';
-    const dashSpent=engine.monthlyExpenses(CUR_MONTH_IDX); const dashRemaining=state.monthlyBudget==null?null:state.monthlyBudget-dashSpent;
+    const dashSpent=engine.monthlyExpenses(CUR_MONTH_IDX); const effectiveBudget=budgetAdvisor.availableBudget(); const dashRemaining=effectiveBudget==null?null:effectiveBudget-dashSpent;
     document.getElementById('dashBudgetSpent').textContent=fmt(dashSpent)+' '+currency();
     document.getElementById('dashBudgetRemaining').textContent=dashRemaining==null?'—':fmt(dashRemaining)+' '+currency();
-    document.getElementById('dashBudgetNote').textContent=state.monthlyBudget==null?'حدد ميزانيتك الشهرية':`من أصل ${fmt(state.monthlyBudget)} ${currency()}`;
+    document.getElementById('dashBudgetNote').textContent=state.monthlyBudget==null?'حدد ميزانيتك الشهرية':`من أصل ${fmt(effectiveBudget)} ${currency()} بعد الترحيل` ;
     const surCard = document.getElementById('kpiSurplusCard');
     surCard.classList.toggle('deficit', sur < 0);
     document.getElementById('kpiSurplusNote').textContent = sur >= 0 ? 'وضع صحي — قابل للإدخار' : 'تنبيه: مصاريفك تتجاوز دخلك';
@@ -1491,13 +1544,13 @@ const app = {
     const ctxPie = document.getElementById('chartExpensePie').getContext('2d');
     this.charts.pie = safeChart(ctxPie, {
       type:'doughnut',
-      data:{ labels:cats, datasets:[{data:cats.map(c=>byCat[c]), backgroundColor:cats.map(c=>CATEGORY_META[c].color), borderColor:'#151B38', borderWidth:3}]},
+      data:{ labels:cats, datasets:[{data:cats.map(c=>byCat[c]), backgroundColor:cats.map(c=>(CATEGORY_META[c]||CATEGORY_META['أخرى']).color), borderColor:'#151B38', borderWidth:3}]},
       options:{ cutout:'68%', plugins:{legend:{display:false}}, responsive:true, maintainAspectRatio:false }
     });
     const legend = document.getElementById('expenseLegend');
     const total = cats.reduce((s,c)=>s+byCat[c],0) || 1;
     legend.innerHTML = cats.length ? cats.map(c=>`
-      <div class="legend-item"><span class="dot" style="background:${CATEGORY_META[c].color}"></span>
+      <div class="legend-item"><span class="dot" style="background:${(CATEGORY_META[c]||CATEGORY_META['أخرى']).color}"></span>
       <span class="li-name">${c}</span><span class="li-val num">${Math.round(byCat[c]/total*100)}%</span></div>`).join('') :
       '<div class="empty-state" style="padding:20px 0;"><p>لا توجد مصاريف مسجلة بعد</p></div>';
 
@@ -1657,7 +1710,7 @@ const app = {
       const active = CUR_MONTH_IDX >= ex.startMonthIdx && CUR_MONTH_IDX <= endIdx;
       return `
       <div class="item-row expense">
-        <div class="ir-icon">${esc(CATEGORY_META[ex.category].icon)}</div>
+        <div class="ir-icon">${esc((CATEGORY_META[ex.category]||CATEGORY_META['أخرى']).icon)}</div>
         <div class="ir-main">
           <div class="ir-title">${esc(ex.name)}</div>
           <div class="ir-meta">
@@ -1695,17 +1748,39 @@ const app = {
   },
   async saveMonthlyBudget(){
     const amount=Number(document.getElementById('monthlyBudgetInput').value);
+    const rolloverMode=document.getElementById('rolloverMode').value;
     if(!Number.isFinite(amount)||amount<=0){toast('أدخل ميزانية شهرية صحيحة',true);return;}
-    try{if(!state.demoMode){if(!sb)throw new Error('Supabase is not configured');await db.saveMonthlyBudget(amount);}state.monthlyBudget=amount;toast('تم حفظ الميزانية الشهرية');this.renderBudget();this.renderDashboard();}
+    try{if(!state.demoMode){if(!sb)throw new Error('Supabase is not configured');await db.saveMonthlyBudget(amount,rolloverMode);}state.monthlyBudget=amount;state.budgetMode=rolloverMode;toast('تم حفظ الميزانية الشهرية');this.renderBudget();this.renderDashboard();}
     catch(err){dbErrorToast(err);}
+  },
+  async saveCategoryLimit(){
+    const category=document.getElementById('limitCategory').value;
+    const amount=Number(document.getElementById('limitAmount').value);
+    if(!Object.prototype.hasOwnProperty.call(CATEGORY_META,category)||!Number.isFinite(amount)||amount<0){toast('حدد تصنيفاً ومبلغاً صحيحاً',true);return;}
+    try{
+      if(!state.demoMode){if(!sb)throw new Error('Supabase غير مهيأ');await db.saveCategoryLimit(category,amount);}
+      state.categoryLimits=state.categoryLimits.filter(c=>c.category!==category).concat({category,amount});
+      toast('تم حفظ حد التصنيف');this.renderBudget();this.renderDashboard();
+    }catch(err){dbErrorToast(err);}
   },
   renderBudget(){
     const input=document.getElementById('monthlyBudgetInput');if(document.activeElement!==input)input.value=state.monthlyBudget??'';
     document.getElementById('budgetMonthLabel').textContent=monthIdxToLabel(CUR_MONTH_IDX);
-    const spent=engine.monthlyExpenses(CUR_MONTH_IDX), remaining=state.monthlyBudget==null?null:state.monthlyBudget-spent;
+    document.getElementById('rolloverMode').value=state.budgetMode||'none';
+    const spent=engine.monthlyExpenses(CUR_MONTH_IDX), effective=budgetAdvisor.availableBudget(),remaining=effective==null?null:effective-spent;
     document.getElementById('budgetSpent').textContent=fmt(spent)+' '+currency();
     document.getElementById('budgetRemaining').textContent=remaining==null?'—':fmt(remaining)+' '+currency();
-    document.getElementById('budgetPercent').textContent=state.monthlyBudget?Math.round(spent/state.monthlyBudget*100)+'%':'—';
+    document.getElementById('budgetPercent').textContent=effective?Math.round(spent/effective*100)+'%':'—';
+    document.getElementById('budgetRollover').textContent=state.monthlyBudget==null?'احفظ ميزانية الشهر لتفعيل التحليل':`الميزانية الأساسية: ${fmt(state.monthlyBudget)} ${currency()} | تعديل الترحيل: ${fmt(budgetAdvisor.adjustment())} ${currency()} | المتاح بعد الترحيل: ${fmt(effective)} ${currency()}`;
+    const byCat=budgetAdvisor.categories(), limits=new Map(state.categoryLimits.map(x=>[x.category,x.amount]));
+    document.getElementById('categoryLimitsList').innerHTML=Object.keys(CATEGORY_META).map(cat=>{const used=byCat[cat]||0,has=limits.has(cat),cap=limits.get(cat)||0;return `<div class="item-row"><div class="ir-main"><strong>${esc(cat)}</strong><div class="ir-meta">المحتسب: ${fmt(used)} ${esc(currency())}</div></div><div class="ir-amount" style="color:${has&&used>cap?'var(--coral-400)':'var(--teal-400)'}">${has?fmt(cap)+' '+esc(currency()):'غير محدد'}</div></div>`;}).join('');
+    const advice=budgetAdvisor.advice();
+    const adviceBox=document.getElementById('budgetAdvice');
+    if(!advice.required){adviceBox.innerHTML='<p style="color:var(--teal-400)">✓ لا توجد تجاوزات حسب الحدود المسجلة حاليًا.</p>';}else{
+      adviceBox.innerHTML=`<div class="goal-suggestion">التجاوز المطلوب معالجته: <strong>${fmt(advice.required)} ${esc(currency())}</strong><div>${advice.excess.map(x=>`${esc(x.category)} تجاوز بـ${fmt(x.over)} ${esc(currency())}`).join(' • ')}</div></div>` +
+        (advice.changes.length?'<p>اقتراح لتقليل الإنفاق القادم من المبالغ غير المستخدمة في التصنيفات المرنة (لا يلغي مصروفات تمت بالفعل):</p><div class="item-list">'+advice.changes.map(x=>`<div class="item-row"><strong>${esc(x.category)}</strong><span>خفض الإنفاق القادم بمقدار ${fmt(x.amount)} ${esc(currency())}</span></div>`).join('')+'</div>':'') +
+        (advice.uncovered>0?`<p style="color:var(--coral-400)">يتبقى ${fmt(advice.uncovered)} ${esc(currency())} دون تغطية؛ يلزم زيادة الدخل أو تقليل مصروفات مستقبلية إضافية.</p>`:'');
+    }
     const list=document.getElementById('commitmentList');
     if(!state.commitments.length){list.innerHTML='<div class="empty-state"><div class="es-icon">📑</div><h4>لا توجد التزامات مسجلة</h4><p>أضف أقساط تابي وتمارا أو أي التزام شهري ليظهر في كل الحسابات.</p></div>';return;}
     list.innerHTML=state.commitments.map(c=>{const amount=engine.commitmentAmount(c,CUR_MONTH_IDX);const paid=(c.paidMonths||[]).includes(CUR_MONTH_IDX);const end=c.startMonthIdx+c.installmentCount-1;return `<div class="item-row"><div class="ir-icon">📑</div><div class="ir-main"><div class="ir-title">${esc(c.name)}</div><div class="ir-meta"><span class="ir-tag">${esc(c.provider)}</span><span class="ir-tag">${c.installmentCount} أقساط</span><span class="ir-tag">${esc(monthIdxToLabel(c.startMonthIdx))} – ${esc(monthIdxToLabel(end))}</span><span class="ir-tag">${paid?'تم تأكيد الدفع':'قسط الشهر غير مؤكد'}</span></div></div><div class="ir-amount">${fmt(amount)} ${esc(currency())}</div><div class="ir-actions">${amount?`<button class="btn btn-ghost btn-sm" data-action="toggleCommitmentPaid" data-id="${esc(c.id)}">${paid?'إلغاء التأكيد':'تأكيد الدفع'}</button>`:''}<button class="btn btn-danger btn-sm" data-action="deleteCommitment" data-id="${esc(c.id)}">حذف</button></div></div>`;}).join('');
@@ -1820,7 +1895,7 @@ const app = {
     this.destroyChart('rpie');
     this.charts.rpie = safeChart(document.getElementById('reportPie').getContext('2d'), {
       type:'pie',
-      data:{labels:cats, datasets:[{data:cats.map(c=>byCat[c]), backgroundColor:cats.map(c=>CATEGORY_META[c].color), borderColor:'#151B38', borderWidth:3}]},
+      data:{labels:cats, datasets:[{data:cats.map(c=>byCat[c]), backgroundColor:cats.map(c=>(CATEGORY_META[c]||CATEGORY_META['أخرى']).color), borderColor:'#151B38', borderWidth:3}]},
       options:{responsive:true, maintainAspectRatio:false, plugins:{legend:{position:'bottom', labels:{padding:14}}}}
     });
 
@@ -1979,7 +2054,7 @@ document.getElementById('signupForm').addEventListener('submit', async function(
     state.session = data.session;
     state.user = {id:data.user.id, name, email, currency:currencyVal};
     state.onboarded = false;
-    state.income = []; state.expenses = []; state.commitments=[]; state.monthlyBudget=null; state.goals = [];
+    state.income = []; state.expenses = []; state.commitments=[]; state.monthlyBudget=null;state.budgetMode="none";state.previousBudget=null;state.categoryLimits=[]; state.goals = [];
     toast('تم إنشاء حسابك بنجاح');
     document.getElementById('onbCur').textContent = currencyVal;
     router.go('onboarding');
@@ -2225,6 +2300,7 @@ document.addEventListener('click', function(e)
     case 'openGoalModal': app.openGoalModal(); break;
     case 'openCommitmentModal': app.openCommitmentModal(); break;
     case 'saveMonthlyBudget': app.saveMonthlyBudget(); break;
+    case 'saveCategoryLimit': app.saveCategoryLimit(); break;
     case 'toggleCommitmentPaid': app.toggleCommitmentPaid(id); break;
     case 'deleteCommitment': app.deleteCommitment(id); break;
     case 'filterExpenses': app.filterExpenses(el); break;
