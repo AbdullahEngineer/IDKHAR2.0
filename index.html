@@ -1008,7 +1008,7 @@ const db = {
       sb.from('monthly_budgets').select('*').eq('month_idx',CUR_MONTH_IDX).maybeSingle(),
       sb.from('commitments').select('*').order('id'),
       sb.from('budget_category_limits').select('category,amount').eq('month_idx',CUR_MONTH_IDX),
-      sb.from('monthly_budgets').select('amount,rollover_mode').eq('month_idx',CUR_MONTH_IDX-1).maybeSingle(),
+      sb.from('monthly_budgets').select('total_limit,rollover_mode').eq('month_idx',CUR_MONTH_IDX-1).maybeSingle(),
     ]);
     const failed = queries.find(r=>r.error);
     if(failed) throw failed.error;
@@ -1023,9 +1023,9 @@ const db = {
     const byGoalInstallments = new Map();
     (installments||[]).forEach(x=>byGoalInstallments.set(String(x.goal_id), [...(byGoalInstallments.get(String(x.goal_id))||[]),x]));
     state.goals = (goals||[]).map(g=>this.goals.fromDb(g,byGoal.get(String(g.id))||[],byGoalInstallments.get(String(g.id))||[]));
-    state.monthlyBudget = monthlyBudget ? Number(monthlyBudget.amount) : null;
+    state.monthlyBudget = monthlyBudget ? Number(monthlyBudget.total_limit) : null;
     state.budgetMode = monthlyBudget?.rollover_mode || 'none';
-    state.previousBudget = previousBudget ? Number(previousBudget.amount) : null;
+    state.previousBudget = previousBudget ? Number(previousBudget.total_limit) : null;
     state.categoryLimits = (categoryLimits||[]).map(x=>({category:x.category,amount:Number(x.amount)}));
     state.commitments = (commitments||[]).map(this.commitments.fromDb);
   },
@@ -1046,7 +1046,7 @@ const db = {
     if(!data?.length) throw new Error('No record was updated');
   },
   async saveMonthlyBudget(amount,rolloverMode){
-    const {error}=await sb.from('monthly_budgets').upsert({user_id:state.session.user.id,month_idx:CUR_MONTH_IDX,amount,rollover_mode:rolloverMode},{onConflict:'user_id,month_idx'});
+    const {error}=await sb.from('monthly_budgets').upsert({user_id:state.session.user.id,month_idx:CUR_MONTH_IDX,total_limit:amount,rollover_mode:rolloverMode},{onConflict:'user_id,month_idx'});
     if(error) throw error;
   },
   async saveCategoryLimit(category,amount){
