@@ -1837,13 +1837,35 @@ const app = {
     const savings=(state.goals||[]).reduce((sum,g)=>sum+Number(engine.goalRequiredMonthly(g)||0),0);
     const incomeImports=cycleStart?imports.filter(x=>x.direction==='income'&&new Date(x.occurred_at||x.created_at)>=cycleStart&&new Date(x.occurred_at||x.created_at)<=now):[];
     const incomeBase=monthlyIncome||incomeImports.reduce((sum,x)=>sum+Number(x.amount||0),0);
-    const fixedCategories=new Set((state.expenses||[]).filter(x=>x.type==='fixed').map(x=>valuesAtMonth(x,CUR_MONTH_IDX,EXPENSE_REVISION_FIELDS).category));
-    fixedCategories.add('التزامات');
-    const cycleExpenses=cycleStart?imports.filter(x=>{
+    // Every confirmed bank-card withdrawal is real spending. Do not exclude by
+    // category: a fixed expense category such as 'أخرى' must not hide unrelated
+    // purchases from the daily-spend calculation.
+    const rawCycleExpenses=cycleStart?imports.filter(x=>{
       if(x.direction!=='expense')return false;
       const date=new Date(x.occurred_at||x.created_at);
-      return date>=cycleStart&&date<=now&&!fixedCategories.has(x.category||'أخرى');
+      return Number.isFinite(date.getTime())&&date>=cycleStart&&date<=now;
     }):[];
+    // Legacy imports may contain a likely duplicate created by earlier versions.
+    // Only collapse high-confidence pairs: same merchant/amount/card and either
+    // identical transaction timestamp or missing transaction date with imports
+    // created within 10 minutes. Keep the database rows untouched.
+    const normalizeMerchantKey=value=>String(value||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+    const cycleExpenses=[];
+    let suppressedLikelyDuplicates=0;
+    for(const row of rawCycleExpenses){
+      const duplicate=cycleExpenses.some(existing=>{
+        if(Number(existing.amount)!==Number(row.amount))return false;
+        if(normalizeMerchantKey(existing.merchant)!==normalizeMerchantKey(row.merchant))return false;
+        if(existing.account_last4&&row.account_last4&&existing.account_last4!==row.account_last4)return false;
+        const a=existing.occurred_at?new Date(existing.occurred_at):null;
+        const b=row.occurred_at?new Date(row.occurred_at):null;
+        if(a&&b)return Math.abs(a.getTime()-b.getTime())<=60*1000;
+        const ca=new Date(existing.created_at||0), cb=new Date(row.created_at||0);
+        return Number.isFinite(ca.getTime())&&Number.isFinite(cb.getTime())&&Math.abs(ca-cb)<=10*60*1000;
+      });
+      if(duplicate){suppressedLikelyDuplicates++;continue;}
+      cycleExpenses.push(row);
+    }
     const spent=cycleExpenses.reduce((sum,x)=>sum+Number(x.amount||0),0);
     const reserved=fixedExpenses+commitments+savings;
     const base=Math.max(0,incomeBase-reserved);
@@ -1860,6 +1882,7 @@ const app = {
         <div class="kpi-card"><div class="kc-label">المبلغ الآمن يوميًا</div><div class="kc-val num">${daily===null?'—':fmt(Math.max(0,daily))+' '+esc(currency())}</div><div class="kc-note">${daysRemaining===null?'يلزم تحديد موعد الراتب':daysRemaining+' يوم حتى الراتب القادم'}</div></div>
         <div class="kpi-card expense"><div class="kc-label">مصروفاتك المستوردة في الدورة</div><div class="kc-val num">${fmt(spent)} ${esc(currency())}</div><div class="kc-note">${cycleExpenses.length} عملية معتمدة</div></div>
       </div>
+      ${suppressedLikelyDuplicates?`<div class="card" style="margin-bottom:18px;border-color:var(--gold-400);"><strong>تنبيه مراجعة التكرار</strong><div class="card-sub">تم استبعاد ${suppressedLikelyDuplicates} عملية يُحتمل أنها مكررة من حساب الصرف اليومي فقط. لم نحذف أي سجل من قاعدة البيانات؛ راجع سجل العمليات البنكية للتأكد.</div></div>`:''}
       <div class="card" style="margin-bottom:18px;">
         <h3 style="margin-top:0;">ملخص حساب الصرف</h3>
         <div class="item-row"><div class="ir-main"><div class="ir-title">الدخل الشهري المعتمد في خطتك</div></div><div class="ir-amount num">${fmt(incomeBase)} ${esc(currency())}</div></div>
@@ -2944,10 +2967,38 @@ window.addEventListener('DOMContentLoaded', boot);
   const status=document.getElementById('bank-import-status');
   let pending=null, owner=null, generation=0, busy=false;
 
+  const merchantKey=value=>String(value||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+  async function findExistingTransaction(result){
+    const exact=await sb.from('bank_message_imports').select('id').eq('fingerprint',result.fingerprint).maybeSingle();
+    if(exact.error) throw exact.error;
+    if(exact.data) return {kind:'exact',row:exact.data};
+    if(!result.merchant) return null;
+    let query=sb.from('bank_message_imports')
+      .select('id,bank_name,direction,amount,merchant,account_last4,occurred_at,created_at')
+      .eq('direction',result.direction).eq('amount',result.amount)
+      .order('created_at',{ascending:false}).limit(50);
+    if(result.account_last4) query=query.eq('account_last4',result.account_last4);
+    const {data,error}=await query;
+    if(error) throw error;
+    const candidates=(data||[]).filter(row=>{
+      if(merchantKey(row.merchant)!==merchantKey(result.merchant)) return false;
+      if(result.bank_name&&row.bank_name&&result.bank_name!==row.bank_name) return false;
+      if(result.account_last4&&row.account_last4&&result.account_last4!==row.account_last4) return false;
+      if(result.occurred_at&&row.occurred_at){
+        const a=new Date(result.occurred_at),b=new Date(row.occurred_at);
+        return a.toLocaleDateString('en-CA',{timeZone:'Asia/Riyadh'})===b.toLocaleDateString('en-CA',{timeZone:'Asia/Riyadh'});
+      }
+      const a=new Date(row.created_at||0),b=new Date();
+      return Number.isFinite(a.getTime())&&Math.abs(b-a)<=48*60*60*1000;
+    });
+    return candidates.length?{kind:'possible',row:candidates[0]}:null;
+  }
+
   function clearResult(){
     generation++;
     pending=null;
     owner=null;
+    save.textContent='اعتماد وإضافة العملية';
     preview.textContent='';
     preview.hidden=true;
     save.disabled=true;
@@ -2977,9 +3028,7 @@ window.addEventListener('DOMContentLoaded', boot);
       const uid=state.session.user.id;
       const result=await window.MasarBankParser.parse(input.value);
       if(ticket!==generation||state.session?.user?.id!==uid) return;
-      const {data:existing,error:lookupError}=await sb.from('bank_message_imports')
-        .select('id').eq('fingerprint',result.fingerprint).maybeSingle();
-      if(lookupError) throw lookupError;
+      const existing=await findExistingTransaction(result);
       pending=result;
       owner=uid;
       const lines=[
@@ -2992,12 +3041,16 @@ window.addEventListener('DOMContentLoaded', boot);
         'البطاقة: '+(result.account_last4?'**** '+result.account_last4:'غير محددة'),
         'التاريخ: '+(result.occurred_at?new Date(result.occurred_at).toLocaleString('ar-SA',{timeZone:'Asia/Riyadh',calendar:'gregory'}):'غير محدد')
       ];
-      preview.textContent=lines.join('\\n');
+      preview.textContent=lines.join('\n');
       preview.hidden=false;
-      if(existing){
+      if(existing?.kind==='exact'){
         pending=null;
         save.disabled=true;
         status.textContent='هذه الرسالة مسجلة لدينا مسبقًا؛ لم تتم إضافتها مرة أخرى.';
+      }else if(existing?.kind==='possible'){
+        save.disabled=false;
+        save.textContent='تأكيد أنها عملية مختلفة وإضافتها';
+        status.textContent='تنبيه: توجد عملية مشابهة بنفس المبلغ والتاجر والبطاقة/التاريخ. راجع السجل؛ إذا كانت عملية شراء أخرى فعلًا يمكنك تأكيد الإضافة.';
       }else{
         save.disabled=false;
         status.textContent=result.bank_name?'راجع البيانات ثم اعتمد العملية.':'تعذر تحديد اسم البنك من نص الرسالة؛ سيبقى غير محدد ما لم يظهر اسمه في محتوى الرسالة.';
@@ -3030,13 +3083,14 @@ window.addEventListener('DOMContentLoaded', boot);
       if(error){
         if(error.code==='23505'){
           pending=null;
-          status.textContent='هذه العملية مسجلة لدينا مسبقًا.';
+          status.textContent='هذه العملية مسجلة لدينا مسبقًا؛ منع Supabase تكرارها.';
           return;
         }
         throw error;
       }
       pending=null;
-      save.disabled=true;
+        save.disabled=true;
+      save.textContent='اعتماد وإضافة العملية';
       status.textContent='تم اعتماد العملية وإضافتها إلى سجل مسار.';
       input.value='';
       preview.hidden=true;
