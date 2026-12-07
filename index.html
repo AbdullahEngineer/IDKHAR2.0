@@ -412,6 +412,139 @@ footer.site-footer{border-top:1px solid var(--line);padding:26px 4px;display:fle
 #page-budget .item-row{gap:12px;flex-wrap:wrap;}
 #page-budget .ir-main{min-width:180px;}
 @media(max-width:600px){#page-budget .ir-actions{width:100%;justify-content:flex-start;}}
+
+
+/* =========================================================
+   MASAR RESPONSIVE LAYOUT — C.7.2
+   Layout-only overrides. No financial logic or data changes.
+   ========================================================= */
+:root{
+  --responsive-gap: clamp(10px, 1.35vw, 18px);
+}
+html, body{max-width:100%;overflow-x:hidden;}
+#view-app, .main-area, .page, .card, .grid-2, .item-list,
+.bank-ledger-stats, .topbar, .list-toolbar{min-width:0;}
+img, canvas, svg{max-width:100%;}
+.card{overflow-wrap:anywhere;}
+.card h3{line-height:1.55;overflow-wrap:anywhere;}
+.kc-label{line-height:1.55;min-width:0;flex-wrap:wrap;}
+.kc-val{line-height:1.25;overflow-wrap:anywhere;word-break:break-word;}
+.num{font-variant-numeric:tabular-nums;}
+
+/* Consistent responsive financial summary cards */
+.bank-ledger-stats{
+  display:grid;
+  gap:var(--responsive-gap);
+  width:100%;
+  align-items:stretch;
+  margin:12px 0;
+}
+.bank-ledger-stats-4{grid-template-columns:repeat(4,minmax(0,1fr));}
+.bank-ledger-stats-3{grid-template-columns:repeat(3,minmax(0,1fr));}
+.bank-ledger-stats > div{
+  box-sizing:border-box;
+  min-width:0;
+  min-height:112px;
+  padding:clamp(14px,1.5vw,20px);
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  justify-content:center;
+  gap:8px;
+  border:1px solid var(--line);
+  border-radius:14px;
+  background:linear-gradient(145deg,rgba(255,255,255,.035),rgba(255,255,255,.012));
+}
+.bank-ledger-stats .kc-label{
+  margin:0;
+  font-size:clamp(12px,1vw,13px);
+  color:var(--ink-muted);
+}
+.bank-ledger-stats .kc-val{
+  margin:0;
+  font-size:clamp(20px,2vw,27px);
+  max-width:100%;
+  direction:rtl;
+  text-align:right;
+}
+.bank-ledger-stats > div > strong{
+  overflow-wrap:anywhere;
+  font-size:clamp(16px,1.5vw,20px);
+}
+
+/* Better balance for all common content rows */
+.item-row{min-width:0;gap:12px;}
+.item-row .ir-main{min-width:0;overflow-wrap:anywhere;}
+.item-row .ir-title,.item-row .ir-meta{overflow-wrap:anywhere;}
+.item-row .ir-amount{white-space:nowrap;max-width:100%;}
+.ir-actions{flex-shrink:0;}
+.list-toolbar{gap:12px;align-items:center;}
+.list-toolbar > *{min-width:0;}
+.topbar{gap:14px;align-items:center;}
+.topbar > *{min-width:0;}
+.field-row > *, .form-grid > *, .grid-2 > *{min-width:0;max-width:100%;}
+input,select,textarea,button{max-width:100%;}
+table{width:100%;max-width:100%;}
+
+/* Laptop and compact desktop */
+@media (max-width:1100px){
+  .bank-ledger-stats-4{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .bank-ledger-stats-3{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .card{padding:clamp(16px,2vw,22px);}
+}
+
+/* Tablet */
+@media (max-width:820px){
+  .main-area{padding:22px 18px 42px;}
+  .topbar{flex-wrap:wrap;}
+  .topbar > .btn{width:auto;}
+  .list-toolbar{flex-wrap:wrap;}
+  .list-toolbar > .btn{width:auto;}
+  .bank-ledger-stats > div{min-height:100px;}
+}
+
+/* Phone */
+@media (max-width:640px){
+  html,body{width:100%;overflow-x:hidden;}
+  .main-area{padding:16px 12px 36px;}
+  .page{width:100%;max-width:100%;}
+  .card{padding:16px;border-radius:14px;margin-inline:0;}
+  .bank-ledger-stats-4,
+  .bank-ledger-stats-3{grid-template-columns:minmax(0,1fr);}
+  .bank-ledger-stats{gap:10px;}
+  .bank-ledger-stats > div{
+    min-height:0;
+    padding:14px 15px;
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    align-items:center;
+    column-gap:12px;
+    row-gap:4px;
+  }
+  .bank-ledger-stats .kc-label{grid-column:1;align-self:end;}
+  .bank-ledger-stats .kc-val{grid-column:2;grid-row:1 / span 2;font-size:21px;align-self:center;white-space:nowrap;}
+  .bank-ledger-stats > div > strong{grid-column:2;grid-row:1 / span 2;white-space:nowrap;}
+  .topbar{align-items:stretch;}
+  .topbar h1{font-size:clamp(19px,5vw,23px);line-height:1.4;}
+  .topbar .tb-sub{line-height:1.7;}
+  .list-toolbar{align-items:stretch;}
+  .list-toolbar > *{width:100%;}
+  .item-row{align-items:flex-start;}
+  .item-row .ir-amount{margin-inline-start:0;}
+  .chart-box{max-width:100%;}
+  .grid-2{grid-template-columns:minmax(0,1fr);}
+  .table-wrap, .table-responsive{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;}
+}
+
+/* Very small phones */
+@media (max-width:380px){
+  .main-area{padding-inline:9px;}
+  .card{padding:13px;}
+  .bank-ledger-stats > div{padding:12px;}
+  .bank-ledger-stats .kc-val{font-size:19px;}
+  .btn{max-width:100%;white-space:normal;}
+}
+
 </style>
 </head>
 <body>
@@ -1839,13 +1972,13 @@ const app = {
       return `<div class="item-row ${income?'income':'expense'}"><div class="ir-icon">${income?'↙':'↗'}</div><div class="ir-main"><div class="ir-title">${esc(r.merchant||r.counterparty||label)}</div><div class="ir-meta"><span class="ir-tag">${esc(label)}</span><span class="ir-tag">${esc(r.category||'أخرى')}</span><span class="ir-tag">${date?new Date(date).toLocaleDateString('ar-SA',{timeZone:'Asia/Riyadh'}):'تاريخ غير محدد'}</span></div></div><div class="ir-amount num" style="color:${income?'var(--teal-400)':'var(--coral-400)'}">${income?'+':'−'}${fmt(Number(r.amount))} ${esc(r.currency||currency())}</div></div>`;
     }).join(''):'<div class="empty-state"><p>لا توجد عمليات بنكية في هذا الشهر حتى الآن.</p></div>';
     const dashboard=document.getElementById('bank-ledger-dashboard');
-    if(dashboard) dashboard.innerHTML=`<div class="list-toolbar"><div><h3 style="margin:0;">الحركة البنكية الفعلية · هذا الشهر</h3><div class="card-sub">ملخص مستقل عن الميزانية المخططة لتجنب احتساب المصروف مرتين</div></div><button class="btn btn-ghost btn-sm" data-action="go" data-route="more">عرض العمليات ←</button></div><div class="grid-2" style="margin-top:12px;"><div><div class="kc-label">الإيداعات والحوالات الواردة</div><div class="kc-val num" style="color:var(--teal-400)">+${fmt(s.incoming)} ${esc(currency())}</div></div><div><div class="kc-label">إجمالي السحب والخصم البنكي</div><div class="kc-val num" style="color:var(--coral-400)">−${fmt(s.outgoing)} ${esc(currency())}</div></div><div><div class="kc-label">مشتريات محسوبة كمصروف فعلي</div><div class="kc-val num">${fmt(s.purchases)} ${esc(currency())}</div></div><div><div class="kc-label">سحب نقدي من الصراف</div><div class="kc-val num">${fmt(s.atm)} ${esc(currency())}</div></div></div><div class="card-sub" style="margin-top:10px;">صافي الحركة المسجلة: ${s.net>=0?'+':'−'}${fmt(Math.abs(s.net))} ${esc(currency())} · ${s.count} عملية. هذا ليس رصيد الحساب؛ يلزم رصيد افتتاحي وربط الحساب في خطوة إدارة الحسابات.</div><div class="item-list" style="margin-top:12px;">${recentHtml}</div>`;
+    if(dashboard) dashboard.innerHTML=`<div class="list-toolbar"><div><h3 style="margin:0;">الحركة البنكية الفعلية · هذا الشهر</h3><div class="card-sub">ملخص مستقل عن الميزانية المخططة لتجنب احتساب المصروف مرتين</div></div><button class="btn btn-ghost btn-sm" data-action="go" data-route="more">عرض العمليات ←</button></div><div class="bank-ledger-stats bank-ledger-stats-4" style="margin-top:12px;"><div><div class="kc-label">الإيداعات والحوالات الواردة</div><div class="kc-val num" style="color:var(--teal-400)">+${fmt(s.incoming)} ${esc(currency())}</div></div><div><div class="kc-label">إجمالي السحب والخصم البنكي</div><div class="kc-val num" style="color:var(--coral-400)">−${fmt(s.outgoing)} ${esc(currency())}</div></div><div><div class="kc-label">مشتريات محسوبة كمصروف فعلي</div><div class="kc-val num">${fmt(s.purchases)} ${esc(currency())}</div></div><div><div class="kc-label">سحب نقدي من الصراف</div><div class="kc-val num">${fmt(s.atm)} ${esc(currency())}</div></div></div><div class="card-sub" style="margin-top:10px;">صافي الحركة المسجلة: ${s.net>=0?'+':'−'}${fmt(Math.abs(s.net))} ${esc(currency())} · ${s.count} عملية. هذا ليس رصيد الحساب؛ يلزم رصيد افتتاحي وربط الحساب في خطوة إدارة الحسابات.</div><div class="item-list" style="margin-top:12px;">${recentHtml}</div>`;
     const income=document.getElementById('bank-ledger-income');
     if(income) income.innerHTML=`<div class="card"><h3 style="margin-top:0;">الإيداعات البنكية الفعلية · هذا الشهر</h3><div class="kc-val num" style="color:var(--teal-400)">+${fmt(s.incoming)} ${esc(currency())}</div><div class="card-sub">تشمل الإيداعات والحوالات الواردة المعتمدة (${rows.filter(r=>r.direction==='income').length} عملية). لا تُضاف تلقائيًا إلى مصدر الدخل المتكرر حتى لا تتكرر في التوقعات.</div></div>`;
     const expenses=document.getElementById('bank-ledger-expenses');
-    if(expenses){const outRows=rows.filter(r=>r.direction==='expense').sort((a,b)=>new Date(b.occurred_at||b.created_at)-new Date(a.occurred_at||a.created_at));expenses.innerHTML=`<div class="card"><h3 style="margin-top:0;">المصروفات والحركات البنكية الفعلية · هذا الشهر</h3><div class="grid-2"><div><div class="kc-label">مشتريات ومصروفات</div><div class="kc-val num" style="color:var(--coral-400)">${fmt(s.purchases)} ${esc(currency())}</div></div><div><div class="kc-label">سحب نقدي</div><div class="kc-val num">${fmt(s.atm)} ${esc(currency())}</div></div><div><div class="kc-label">حوالات صادرة</div><div class="kc-val num">${fmt(s.transfersOut)} ${esc(currency())}</div></div></div><div class="item-list" style="margin-top:12px;">${outRows.length?outRows.map(r=>`<div class="item-row expense"><div class="ir-icon">↗</div><div class="ir-main"><div class="ir-title">${esc(r.merchant||r.counterparty||'جهة غير معروفة')}</div><div class="ir-meta"><span class="ir-tag">${esc(r.transaction_type||'سحب')}</span><span class="ir-tag">${esc(r.category||'أخرى')}</span><span class="ir-tag">${esc(r.bank_name||'البنك غير محدد')}</span></div></div><div class="ir-amount num" style="color:var(--coral-400)">−${fmt(Number(r.amount))} ${esc(currency())}</div><div class="ir-actions"><button class="icon-btn" data-action="editBankImport" data-id="${esc(r.id)}" title="تعديل">✎</button><button class="icon-btn danger" data-action="deleteBankImport" data-id="${esc(r.id)}" title="حذف">⌫</button></div></div>`).join(''):'<div class="empty-state"><p>لا توجد عمليات خارجة لهذا الشهر.</p></div>'}</div></div>`;}
+    if(expenses){const outRows=rows.filter(r=>r.direction==='expense').sort((a,b)=>new Date(b.occurred_at||b.created_at)-new Date(a.occurred_at||a.created_at));expenses.innerHTML=`<div class="card"><h3 style="margin-top:0;">المصروفات والحركات البنكية الفعلية · هذا الشهر</h3><div class="bank-ledger-stats bank-ledger-stats-3"><div><div class="kc-label">مشتريات ومصروفات</div><div class="kc-val num" style="color:var(--coral-400)">${fmt(s.purchases)} ${esc(currency())}</div></div><div><div class="kc-label">سحب نقدي</div><div class="kc-val num">${fmt(s.atm)} ${esc(currency())}</div></div><div><div class="kc-label">حوالات صادرة</div><div class="kc-val num">${fmt(s.transfersOut)} ${esc(currency())}</div></div></div><div class="item-list" style="margin-top:12px;">${outRows.length?outRows.map(r=>`<div class="item-row expense"><div class="ir-icon">↗</div><div class="ir-main"><div class="ir-title">${esc(r.merchant||r.counterparty||'جهة غير معروفة')}</div><div class="ir-meta"><span class="ir-tag">${esc(r.transaction_type||'سحب')}</span><span class="ir-tag">${esc(r.category||'أخرى')}</span><span class="ir-tag">${esc(r.bank_name||'البنك غير محدد')}</span></div></div><div class="ir-amount num" style="color:var(--coral-400)">−${fmt(Number(r.amount))} ${esc(currency())}</div><div class="ir-actions"><button class="icon-btn" data-action="editBankImport" data-id="${esc(r.id)}" title="تعديل">✎</button><button class="icon-btn danger" data-action="deleteBankImport" data-id="${esc(r.id)}" title="حذف">⌫</button></div></div>`).join(''):'<div class="empty-state"><p>لا توجد عمليات خارجة لهذا الشهر.</p></div>'}</div></div>`;}
     const reports=document.getElementById('bank-ledger-reports');
-    if(reports) reports.innerHTML=`<div class="card"><h3 style="margin-top:0;">ملخص الحركة البنكية الفعلية</h3><div class="grid-2"><div>الوارد: <strong style="color:var(--teal-400)">+${fmt(s.incoming)} ${esc(currency())}</strong></div><div>الصادر: <strong style="color:var(--coral-400)">−${fmt(s.outgoing)} ${esc(currency())}</strong></div><div>سحب الصراف: <strong>${fmt(s.atm)} ${esc(currency())}</strong></div><div>المشتريات: <strong>${fmt(s.purchases)} ${esc(currency())}</strong></div></div><div class="card-sub">هذه أرقام العمليات البنكية المعتمدة فقط، وتظل منفصلة عن المصروفات المخططة.</div></div>`;
+    if(reports) reports.innerHTML=`<div class="card"><h3 style="margin-top:0;">ملخص الحركة البنكية الفعلية</h3><div class="bank-ledger-stats bank-ledger-stats-4"><div>الوارد: <strong style="color:var(--teal-400)">+${fmt(s.incoming)} ${esc(currency())}</strong></div><div>الصادر: <strong style="color:var(--coral-400)">−${fmt(s.outgoing)} ${esc(currency())}</strong></div><div>سحب الصراف: <strong>${fmt(s.atm)} ${esc(currency())}</strong></div><div>المشتريات: <strong>${fmt(s.purchases)} ${esc(currency())}</strong></div></div><div class="card-sub">هذه أرقام العمليات البنكية المعتمدة فقط، وتظل منفصلة عن المصروفات المخططة.</div></div>`;
   },
 
   bankImportDateInput(value){
