@@ -42,10 +42,11 @@ function detectCategory(merchant, text){
 function parseDate(text){
   const iso = text.match(/\b(20\d{2})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?\b/);
   let y,m,d,h='00',min='00',sec='00';
-  if(iso){ [,y,m,d,h,min,sec]=iso; }
+  if(iso){ [,y,m,d,h='00',min='00',sec='00']=iso; }
   else {
     // Saudi SMS convention: DD/MM/YY. Example: 6/12/26 = 6 December 2026.
-    const dmy = text.match(/(?:^|\D)(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})(?:\s+(\d{1,2}):(\d{2}))?(?:\D|$)/);
+    const ymd = /حوالة|تحويل/.test(text) && text.match(/(?:^|\D)(\d{2})\/(\d{1,2})\/(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?(?:\D|$)/);
+    const dmy = ymd ? [ymd[0],ymd[3],ymd[2],ymd[1],ymd[4],ymd[5]] : text.match(/(?:^|\D)(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})(?:\s+(\d{1,2}):(\d{2}))?(?:\D|$)/);
     if(!dmy) return null;
     let day=Number(dmy[1]), month=Number(dmy[2]), year=Number(dmy[3]);
     if(year<100) year += year>=70 ? 1900 : 2000;
@@ -67,7 +68,7 @@ async function fingerprint(text){
   // Fallback for local testing only; production HTTPS supports SHA-256 above.
   let h=2166136261;
   for(let i=0;i<normalized.length;i++){h^=normalized.charCodeAt(i);h=Math.imul(h,16777619);}
-  return 'local-'+(h>>>0).toString(16).padStart(8,'0').repeat(8);
+  throw Error('يتطلب التحليل اتصال HTTPS آمنًا');
 }
 
 async function parse(raw){
@@ -76,27 +77,29 @@ async function parse(raw){
   if(/\botp\b|verification code|one.time password|رمز التحقق|كود التحقق|كلمة المرور/.test(s.toLowerCase())) throw Error('رسائل التحقق ورموز OTP غير مقبولة');
 
   const isRefund=/استرداد|مردود|refund|reversal|عكس العملية/i.test(s);
-  const isTransferIn=/حوالة واردة|تحويل وارد|تم استلام حوالة|received transfer|incoming transfer/i.test(s);
-  const isTransferOut=/حوالة صادرة|تحويل صادر|تم تحويل مبلغ إلى|sent transfer|outgoing transfer/i.test(s);
-  const income=/إيداع|ايداع|deposit|credited|راتب|استرداد|مردود|refund|حوالة واردة|تحويل وارد|received transfer/i.test(s);
-  const expense=/شراء|نقاط البيع|نقطة البيع|سحب|خصم|purchase|withdrawal|debited|مدى|حوالة صادرة|تحويل صادر|تم تحويل مبلغ إلى|sent transfer/i.test(s);
+  const isTransferIn=/حوالة(?: داخلية| محلية| دولية)? واردة|تحويل وارد|تم استلام حوالة|received transfer|incoming transfer/i.test(s);
+  const isTransferOut=/حوالة(?: داخلية| محلية| دولية)? صادرة|تحويل صادر|تم تحويل مبلغ إلى|sent transfer|outgoing transfer/i.test(s);
+  const isATM=/سحب|withdrawal/i.test(s);
+  const income=isTransferIn||isRefund||/إيداع|ايداع|deposit|credited|راتب/i.test(s);
+  const expense=isTransferOut||isATM||/شراء|نقاط البيع|نقطة البيع|خصم|purchase|debited/i.test(s);
   if(income===expense) throw Error('نوع العملية غير واضح؛ راجع نص الرسالة');
   if(/USD|EUR|AED|KWD|دولار|درهم|دينار|\$/.test(s)) throw Error('الريال السعودي فقط مدعوم حاليًا');
 
   const n='(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\\.[0-9]{1,2})?';
-  const cur='(?:SAR|ر\\.\\s?س\\.?|ريال(?: سعودي)?)';
+  const cur='(?:SAR|SR|ر\\.\\s?س\\.?|ريال(?: سعودي)?)';
   const amountRe=new RegExp('(?:مبلغ|بمبلغ|amount)\\s*[:：]?\\s*(?:'+cur+'\\s*)?('+n+')(?![0-9.,])(?:\\s*'+cur+')?|'+cur+'\\s*('+n+')(?![0-9.,])|('+n+')(?![0-9.,])\\s*'+cur,'gi');
   const amounts=[...s.matchAll(amountRe)];
   if(amounts.length!==1) throw Error('المبلغ غير واضح أو توجد مبالغ متعددة');
   const amount=Number((amounts[0][1]||amounts[0][2]||amounts[0][3]).replace(/,/g,''));
   if(!Number.isFinite(amount)||amount<=0||amount>999999999999) throw Error('المبلغ غير صالح');
 
-  const merchantLine=raw.match(/(?:لدى|التاجر|merchant|at)\s*[:：]?\s*([^\n\r;،]+)/i);
-  const merchant=merchantLine?normalize(merchantLine[1]).slice(0,200).replace(/\s+(?:مبلغ|amount)\s*[:：]?.*$/i,'').trim():null;
+  const merchantLine=s.match(/(?:لدى|التاجر|merchant|\bat\b)\s*[:：]?\s*([^\n\r;،]+)/i);
+  const party=isTransferIn?s.match(/^من\s*\d{4}\s*[;؛]\s*(.+)$/m):isTransferOut?s.match(/^ل[ـ]?\s*\d{4}\s*[;؛]\s*(.+)$/m):isATM?s.match(/^من\s*([^\n]+)$/m):null;
+  const merchant=normalize((party||merchantLine||[])[1]||'').slice(0,200).replace(/\s+(?:مبلغ|amount)\s*[:：]?.*$/i,'').trim()||null;
   const bank_name=detectBank(s);
-  const account=s.match(/(?:بطاقة|حساب|card|account)\s*[:：]?\s*[*xX•-]*\s*(\d{4})(?!\d)/i);
+  const account=isTransferIn?s.match(/^ل[ـ]?\s*(\d{4})(?!\d)/m):isTransferOut?s.match(/^من\s*(\d{4})(?!\d)/m):s.match(/(?:بطاقة|حساب|card|account|عبر)\s*[:：]?\s*[*xX•-]*\s*(\d{4})(?!\d)/i);
   const payment_method=/ابل\s*باي|آبل\s*باي|apple\s*pay/i.test(s)?'Apple Pay':/فيزا|visa/i.test(s)?'Visa':/مدى|mada/i.test(s)?'مدى':null;
-  const transaction_type=/نقاط البيع|نقطة البيع|\bpos\b/i.test(s)?'نقاط بيع':isRefund?'استرداد':(isTransferIn||isTransferOut)?'تحويل':'عملية بطاقة';
+  const transaction_type=isTransferIn?'حوالة واردة':isTransferOut?'حوالة صادرة':isATM?'سحب صراف آلي':isRefund?'استرداد':income?'إيداع':/نقاط البيع|نقطة البيع|\bpos\b/i.test(s)?'نقاط بيع':'عملية بطاقة';
   const cat=detectCategory(merchant,s);
   const occurred_at=parseDate(s);
   const fp=await fingerprint(raw);
@@ -107,6 +110,7 @@ async function parse(raw){
     amount,
     currency:'ر.س',
     merchant,
+    counterparty:(isTransferIn||isTransferOut)?merchant:null,
     category:income?'أخرى':cat.category,
     occurred_at,
     account_last4:account?account[1]:null,
