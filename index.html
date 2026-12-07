@@ -692,6 +692,8 @@ footer.site-footer{border-top:1px solid var(--line);padding:26px 4px;display:fle
         </div>
       </div>
 
+      <div id="bank-ledger-dashboard" class="card" style="margin-bottom:18px;"></div>
+
       <div class="card" style="margin-bottom:18px;">
         <div class="list-toolbar"><div><h3 style="margin:0;">الميزانية الشهرية</h3><div class="card-sub">تشمل المصاريف والالتزامات والأقساط المستحقة</div></div><button class="btn btn-ghost btn-sm" data-action="go" data-route="budget">إدارة الميزانية ←</button></div>
         <div class="grid-2" style="margin-top:12px;">
@@ -743,6 +745,7 @@ footer.site-footer{border-top:1px solid var(--line);padding:26px 4px;display:fle
         <div class="kc-val num" id="incomeTotalDisplay" style="color:var(--teal-400);font-size:32px;">0</div>
       </div>
       <div id="incomeList" class="item-list"></div>
+      <div id="bank-ledger-income" style="margin-top:18px;"></div>
     </section>
 
     <!-- EXPENSES -->
@@ -758,6 +761,7 @@ footer.site-footer{border-top:1px solid var(--line);padding:26px 4px;display:fle
         <div class="kc-val num" id="expenseTotalDisplay" style="color:var(--coral-400);font-size:20px;">0</div>
       </div>
       <div id="expenseList" class="item-list"></div>
+      <div id="bank-ledger-expenses" style="margin-top:18px;"></div>
     </section>
 
     <!-- BUDGETS & COMMITMENTS -->
@@ -810,6 +814,7 @@ footer.site-footer{border-top:1px solid var(--line);padding:26px 4px;display:fle
         <div class="card-sub">نسبة الإنجاز لكل هدف نشط</div>
         <div class="chart-box tall"><canvas id="reportGoals"></canvas></div>
       </div>
+      <div id="bank-ledger-reports" style="margin-top:18px;"></div>
     </section>
 
 
@@ -1080,10 +1085,11 @@ const db = {
       sb.from('commitments').select('*').order('id'),
       sb.from('budget_category_limits').select('category,amount').eq('month_idx',CUR_MONTH_IDX),
       sb.from('monthly_budgets').select('total_limit,rollover_mode').eq('month_idx',CUR_MONTH_IDX-1).maybeSingle(),
+      sb.from('bank_message_imports').select('*').order('created_at',{ascending:false}).limit(1000),
     ]);
     const failed = queries.find(r=>r.error);
     if(failed) throw failed.error;
-    const [profile, income, expenses, goals, deposits, installments, monthlyBudget, commitments, categoryLimits, previousBudget] = queries.map(x=>x.data);
+    const [profile, income, expenses, goals, deposits, installments, monthlyBudget, commitments, categoryLimits, previousBudget, bankImports] = queries.map(x=>x.data);
     if(!profile) throw new Error('Missing profile for the logged-in account');
     state.user = {id:profile.id, name:profile.name, email:state.session.user.email, currency:profile.currency};
     state.onboarded = !!profile.onboarded;
@@ -1099,6 +1105,7 @@ const db = {
     state.previousBudget = previousBudget ? Number(previousBudget.total_limit) : null;
     state.categoryLimits = (categoryLimits||[]).map(x=>({category:x.category,amount:Number(x.amount)}));
     state.commitments = (commitments||[]).map(this.commitments.fromDb);
+    state.bankImports = bankImports || [];
   },
   async insert(table,obj){
     if(!state.session?.user?.id) throw new Error('Sign in first');
@@ -1734,7 +1741,7 @@ const app = {
     if(sb && state.session) { try { await sb.auth.signOut(); } catch(err){ console.error(err); } }
     state.session = null; state.demoMode = false;
     state.user = null; state.onboarded = false;
-    state.income = []; state.expenses = []; state.commitments=[]; state.monthlyBudget=null;state.budgetMode="none";state.previousBudget=null;state.categoryLimits=[]; state.goals = [];
+    state.income = []; state.expenses = []; state.bankImports=[]; state.commitments=[]; state.monthlyBudget=null;state.budgetMode="none";state.previousBudget=null;state.categoryLimits=[]; state.goals = [];
     router.go('landing');
   },
 
@@ -1750,11 +1757,58 @@ const app = {
   async loadBankImports(){
     if(state.demoMode || !sb || !state.session?.user?.id){ state.bankImports=[]; return []; }
     const {data,error}=await sb.from('bank_message_imports')
-      .select('id,bank_name,direction,amount,currency,merchant,category,occurred_at,account_last4,created_at,fingerprint')
-      .order('created_at',{ascending:false}).limit(300);
+      .select('*')
+      .order('created_at',{ascending:false}).limit(1000);
     if(error) throw error;
     state.bankImports=data||[];
     return state.bankImports;
+  },
+
+  bankMonthKey(value){
+    if(!value) return null;
+    const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit'}).formatToParts(new Date(value));
+    const get=t=>parts.find(x=>x.type===t)?.value;
+    return `${get('year')}-${get('month')}`;
+  },
+  bankMonthRows(monthIdx=CUR_MONTH_IDX){
+    const y=Math.floor(monthIdx/12),m=String(monthIdx%12+1).padStart(2,'0'),key=`${y}-${m}`;
+    return (state.bankImports||[]).filter(row=>this.bankMonthKey(row.occurred_at||row.created_at)===key);
+  },
+  bankType(row){
+    const t=String(row.transaction_type||'').toLowerCase();
+    if(/صراف|atm/.test(t)) return 'atm';
+    if(/حوالة.*واردة|تحويل.*وارد/.test(t)) return 'transfer-in';
+    if(/حوالة.*صادرة|تحويل.*صادر/.test(t)) return 'transfer-out';
+    if(row.direction==='income') return 'income';
+    return 'purchase';
+  },
+  bankMonthSummary(rows){
+    const sum=(list)=>list.reduce((n,r)=>n+Number(r.amount||0),0);
+    const incoming=rows.filter(r=>r.direction==='income');
+    const outgoing=rows.filter(r=>r.direction==='expense');
+    const atm=outgoing.filter(r=>this.bankType(r)==='atm');
+    const transfersIn=rows.filter(r=>this.bankType(r)==='transfer-in');
+    const transfersOut=rows.filter(r=>this.bankType(r)==='transfer-out');
+    const purchases=outgoing.filter(r=>!['atm','transfer-out'].includes(this.bankType(r)));
+    return {incoming:sum(incoming),outgoing:sum(outgoing),atm:sum(atm),transfersIn:sum(transfersIn),transfersOut:sum(transfersOut),purchases:sum(purchases),net:sum(incoming)-sum(outgoing),count:rows.length};
+  },
+  renderBankLedgerPanels(){
+    const rows=this.bankMonthRows();
+    const s=this.bankMonthSummary(rows);
+    const recent=rows.slice().sort((a,b)=>new Date(b.occurred_at||b.created_at)-new Date(a.occurred_at||a.created_at)).slice(0,5);
+    const recentHtml=recent.length?recent.map(r=>{
+      const type=this.bankType(r),income=r.direction==='income',date=r.occurred_at||r.created_at;
+      const label=type==='atm'?'سحب صراف آلي':type==='transfer-in'?'حوالة واردة':type==='transfer-out'?'حوالة صادرة':income?'إيداع':'شراء / مصروف';
+      return `<div class="item-row ${income?'income':'expense'}"><div class="ir-icon">${income?'↙':'↗'}</div><div class="ir-main"><div class="ir-title">${esc(r.merchant||r.counterparty||label)}</div><div class="ir-meta"><span class="ir-tag">${esc(label)}</span><span class="ir-tag">${esc(r.category||'أخرى')}</span><span class="ir-tag">${date?new Date(date).toLocaleDateString('ar-SA',{timeZone:'Asia/Riyadh'}):'تاريخ غير محدد'}</span></div></div><div class="ir-amount num" style="color:${income?'var(--teal-400)':'var(--coral-400)'}">${income?'+':'−'}${fmt(Number(r.amount))} ${esc(r.currency||currency())}</div></div>`;
+    }).join(''):'<div class="empty-state"><p>لا توجد عمليات بنكية في هذا الشهر حتى الآن.</p></div>';
+    const dashboard=document.getElementById('bank-ledger-dashboard');
+    if(dashboard) dashboard.innerHTML=`<div class="list-toolbar"><div><h3 style="margin:0;">الحركة البنكية الفعلية · هذا الشهر</h3><div class="card-sub">ملخص مستقل عن الميزانية المخططة لتجنب احتساب المصروف مرتين</div></div><button class="btn btn-ghost btn-sm" data-action="go" data-route="more">عرض العمليات ←</button></div><div class="grid-2" style="margin-top:12px;"><div><div class="kc-label">الإيداعات والحوالات الواردة</div><div class="kc-val num" style="color:var(--teal-400)">+${fmt(s.incoming)} ${esc(currency())}</div></div><div><div class="kc-label">إجمالي السحب والخصم البنكي</div><div class="kc-val num" style="color:var(--coral-400)">−${fmt(s.outgoing)} ${esc(currency())}</div></div><div><div class="kc-label">مشتريات محسوبة كمصروف فعلي</div><div class="kc-val num">${fmt(s.purchases)} ${esc(currency())}</div></div><div><div class="kc-label">سحب نقدي من الصراف</div><div class="kc-val num">${fmt(s.atm)} ${esc(currency())}</div></div></div><div class="card-sub" style="margin-top:10px;">صافي الحركة المسجلة: ${s.net>=0?'+':'−'}${fmt(Math.abs(s.net))} ${esc(currency())} · ${s.count} عملية. هذا ليس رصيد الحساب؛ يلزم رصيد افتتاحي وربط الحساب في خطوة إدارة الحسابات.</div><div class="item-list" style="margin-top:12px;">${recentHtml}</div>`;
+    const income=document.getElementById('bank-ledger-income');
+    if(income) income.innerHTML=`<div class="card"><h3 style="margin-top:0;">الإيداعات البنكية الفعلية · هذا الشهر</h3><div class="kc-val num" style="color:var(--teal-400)">+${fmt(s.incoming)} ${esc(currency())}</div><div class="card-sub">تشمل الإيداعات والحوالات الواردة المعتمدة (${rows.filter(r=>r.direction==='income').length} عملية). لا تُضاف تلقائيًا إلى مصدر الدخل المتكرر حتى لا تتكرر في التوقعات.</div></div>`;
+    const expenses=document.getElementById('bank-ledger-expenses');
+    if(expenses){const outRows=rows.filter(r=>r.direction==='expense').sort((a,b)=>new Date(b.occurred_at||b.created_at)-new Date(a.occurred_at||a.created_at));expenses.innerHTML=`<div class="card"><h3 style="margin-top:0;">المصروفات والحركات البنكية الفعلية · هذا الشهر</h3><div class="grid-2"><div><div class="kc-label">مشتريات ومصروفات</div><div class="kc-val num" style="color:var(--coral-400)">${fmt(s.purchases)} ${esc(currency())}</div></div><div><div class="kc-label">سحب نقدي</div><div class="kc-val num">${fmt(s.atm)} ${esc(currency())}</div></div><div><div class="kc-label">حوالات صادرة</div><div class="kc-val num">${fmt(s.transfersOut)} ${esc(currency())}</div></div></div><div class="item-list" style="margin-top:12px;">${outRows.length?outRows.map(r=>`<div class="item-row expense"><div class="ir-icon">↗</div><div class="ir-main"><div class="ir-title">${esc(r.merchant||r.counterparty||'جهة غير معروفة')}</div><div class="ir-meta"><span class="ir-tag">${esc(r.transaction_type||'سحب')}</span><span class="ir-tag">${esc(r.category||'أخرى')}</span></div></div><div class="ir-amount num" style="color:var(--coral-400)">−${fmt(Number(r.amount))} ${esc(currency())}</div></div>`).join(''):'<div class="empty-state"><p>لا توجد عمليات خارجة لهذا الشهر.</p></div>'}</div></div>`;}
+    const reports=document.getElementById('bank-ledger-reports');
+    if(reports) reports.innerHTML=`<div class="card"><h3 style="margin-top:0;">ملخص الحركة البنكية الفعلية</h3><div class="grid-2"><div>الوارد: <strong style="color:var(--teal-400)">+${fmt(s.incoming)} ${esc(currency())}</strong></div><div>الصادر: <strong style="color:var(--coral-400)">−${fmt(s.outgoing)} ${esc(currency())}</strong></div><div>سحب الصراف: <strong>${fmt(s.atm)} ${esc(currency())}</strong></div><div>المشتريات: <strong>${fmt(s.purchases)} ${esc(currency())}</strong></div></div><div class="card-sub">هذه أرقام العمليات البنكية المعتمدة فقط، وتظل منفصلة عن المصروفات المخططة.</div></div>`;
   },
 
   async renderMore(){
@@ -1779,6 +1833,7 @@ const app = {
           <div class="ir-amount num" style="color:${isIncome?'var(--teal-400)':'var(--coral-400)'}">${isIncome?'+':'−'}${fmt(Number(row.amount))} ${esc(row.currency||currency())}</div>
         </div>`;
       }).join('');
+      this.renderBankLedgerPanels();
     }catch(err){
       console.error('Bank imports load failed:',err);
       history.innerHTML='<div class="empty-state"><p>تعذر تحميل العمليات. تحقق من اتصال Supabase وصلاحيات الجدول.</p></div>';
@@ -1843,6 +1898,9 @@ const app = {
     const rawCycleExpenses=cycleStart?imports.filter(x=>{
       if(x.direction!=='expense')return false;
       const date=new Date(x.occurred_at||x.created_at);
+      const type=String(x.transaction_type||'');
+      // ATM withdrawals and outgoing transfers are cash/account movements, not merchant consumption.
+      if(/صراف|atm|حوالة.*صادرة|تحويل.*صادر/i.test(type)) return false;
       return Number.isFinite(date.getTime())&&date>=cycleStart&&date<=now;
     }):[];
     // Legacy imports may contain a likely duplicate created by earlier versions.
@@ -1897,6 +1955,7 @@ const app = {
   /* ---------- PAGE RENDER DISPATCH ---------- */
   renderPage(name){
     this.refreshSidebar();
+    this.renderBankLedgerPanels();
     if(name==='dashboard') this.renderDashboard();
     if(name==='income') this.renderIncome();
     if(name==='expenses') this.renderExpenses();
@@ -2562,7 +2621,7 @@ document.getElementById('signupForm').addEventListener('submit', async function(
     state.session = data.session;
     state.user = {id:data.user.id, name, email, currency:currencyVal};
     state.onboarded = false;
-    state.income = []; state.expenses = []; state.commitments=[]; state.monthlyBudget=null;state.budgetMode="none";state.previousBudget=null;state.categoryLimits=[]; state.goals = [];
+    state.income = []; state.expenses = []; state.bankImports=[]; state.commitments=[]; state.monthlyBudget=null;state.budgetMode="none";state.previousBudget=null;state.categoryLimits=[]; state.goals = [];
     toast('تم إنشاء حسابك بنجاح');
     document.getElementById('onbCur').textContent = currencyVal;
     router.go('onboarding');
@@ -3076,7 +3135,10 @@ window.addEventListener('DOMContentLoaded', boot);
         merchant:result.merchant,
         category:result.category,
         occurred_at:result.occurred_at,
-        account_last4:result.account_last4
+        account_last4:result.account_last4,
+        transaction_type:result.transaction_type||null,
+        payment_method:result.payment_method||null,
+        counterparty:result.counterparty||null
       };
       const {error}=await sb.from('bank_message_imports').insert(payload);
       if(ticket!==generation) return;
@@ -3095,6 +3157,9 @@ window.addEventListener('DOMContentLoaded', boot);
       input.value='';
       preview.hidden=true;
       await app.renderMore();
+      app.renderBankLedgerPanels();
+      if(router.current==='dashboard') app.renderDashboard();
+      if(router.current==='expenses') app.renderExpenses(true);
       if(router.current==='daily-spend') await app.renderDailySpend();
     }catch(error){
       if(ticket===generation){
