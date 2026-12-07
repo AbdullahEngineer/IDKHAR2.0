@@ -692,6 +692,34 @@ footer.site-footer{border-top:1px solid var(--line);padding:26px 4px;display:fle
         </div>
       </div>
 
+      <details class="card" style="margin-bottom:18px;" id="bank-import-panel">
+        <summary style="cursor:pointer;font-weight:700;">استيراد رسالة بنكية</summary>
+        <p class="card-sub">الصق رسالة عملية واحدة. راجع البيانات قبل حفظها في قائمة الاستيراد؛ لن تتغير ميزانيتك أو رصيدك الآن.</p>
+        <form id="bank-import-form" style="display:grid;gap:12px;">
+          <textarea id="bank-import-text" rows="4" maxlength="4000" required placeholder="شراء بمبلغ 50 SAR لدى ساسكو" style="width:100%;box-sizing:border-box;font:inherit;padding:10px;border-radius:8px;"></textarea>
+          <div><button class="btn btn-gold" type="submit">تحليل الرسالة</button> <button class="btn btn-ghost" type="button" id="bank-import-clear">مسح</button></div>
+          <div id="bank-import-preview" style="white-space:pre-line;" hidden></div>
+          <button class="btn btn-gold" type="button" id="bank-import-save" disabled>حفظ في قائمة الاستيراد</button>
+          <output id="bank-import-status" aria-live="polite"></output>
+        </form>
+      </details>
+
+      <details class="card" style="margin-bottom:18px;">
+        <summary style="cursor:pointer;font-weight:700;">حاسبة الصرف اليومي — نسخة تجريبية</summary>
+        <p class="card-sub">تقدير يدوي مستقل لا يغير بيانات حسابك. أدخل الالتزامات والادخار والمصاريف غير المخصومة من الرصيد فقط.</p>
+        <form id="masar-safe-spend-form" style="display:grid;gap:12px;">
+          <div class="grid-2">
+            <label>الرصيد المتاح (ر.س)<input name="balance" type="number" min="0" max="1000000000" step="0.01" required></label>
+            <label>الالتزامات القادمة<input name="obligations" type="number" min="0" max="1000000000" step="0.01" required></label>
+            <label>الادخار المحجوز<input name="savings" type="number" min="0" max="1000000000" step="0.01" required></label>
+            <label>المصاريف الأساسية المتبقية<input name="essentials" type="number" min="0" max="1000000000" step="0.01" required></label>
+            <label>الأيام حتى الراتب<input name="days" type="number" min="1" max="366" step="1" required></label>
+          </div>
+          <div><button type="submit" class="btn btn-gold">احسب المتاح</button> <button type="reset" class="btn btn-ghost">مسح</button></div>
+          <output id="masar-safe-spend-result" aria-live="polite"></output>
+        </form>
+      </details>
+
       <div class="grid-2">
         <div class="card">
           <h3>توزيع المصاريف حسب التصنيف</h3>
@@ -2757,6 +2785,43 @@ async function boot(){
   router.render(router.parseHash());
 }
 window.addEventListener('DOMContentLoaded', boot);
+</script>
+<script src="assets/js/safe-spend.js"></script>
+<script src="assets/js/bank-message-parser.js"></script>
+<script>
+(function(){
+  'use strict';
+  const form=document.getElementById('bank-import-form'), input=document.getElementById('bank-import-text'), preview=document.getElementById('bank-import-preview'), save=document.getElementById('bank-import-save'), status=document.getElementById('bank-import-status');
+  let pending=null, owner=null, generation=0, busy=false;
+  function clear(){generation++;pending=null;owner=null;preview.textContent='';preview.hidden=true;save.disabled=true;status.textContent='';}
+  input.addEventListener('input',clear);
+  document.getElementById('bank-import-clear').addEventListener('click',()=>{input.value='';clear();});
+  if(sb) sb.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'||(owner&&session?.user?.id!==owner)){input.value='';clear();}});
+  form.addEventListener('submit',async e=>{
+    e.preventDefault();if(busy)return;clear();const ticket=generation;
+    try{
+      if(!sb||!state.session?.user?.id)throw Error('سجل الدخول أولاً');
+      if(!window.MasarBankParser)throw Error('ملف محرك التحليل غير موجود');
+      const uid=state.session.user.id;
+      const result=await window.MasarBankParser.parse(input.value);
+      if(ticket!==generation||state.session?.user?.id!==uid)return;
+      pending=result;owner=uid;input.value='';
+      preview.textContent=[(result.direction==='income'?'إيداع +':'سحب −')+result.amount.toFixed(2)+' ر.س','التاجر: '+(result.merchant||'غير معروف'),'التصنيف: '+result.category,'البنك: '+(result.bank_name||'غير معروف'),'التاريخ: '+(result.occurred_at?new Date(result.occurred_at).toLocaleString('ar-SA',{timeZone:'Asia/Riyadh',calendar:'gregory'}):'غير محدد')].join('\n');
+      preview.hidden=false;save.disabled=false;
+    }catch(err){if(ticket===generation)status.textContent=err.message||'تعذر التحليل';}
+  });
+  save.addEventListener('click',async()=>{
+    if(busy||!pending||!owner||state.session?.user?.id!==owner)return;
+    const ticket=generation, payload={...pending,user_id:owner};busy=true;save.disabled=true;
+    try{
+      const {error}=await sb.from('bank_message_imports').insert(payload);
+      if(ticket!==generation)return;
+      if(error){if(error.code==='23505'){clear();status.textContent='هذه الرسالة مستوردة مسبقاً.';return;}throw error;}
+      clear();status.textContent='تم حفظ العملية في قائمة الاستيراد بنجاح.';
+    }catch(err){if(ticket===generation){status.textContent='تعذر الحفظ. تحقق من الاتصال وحاول مجدداً.';save.disabled=false;}}
+    finally{busy=false;}
+  });
+})();
 </script>
 </body>
 </html>
