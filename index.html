@@ -942,6 +942,43 @@ footer.site-footer{border-top:1px solid var(--line);padding:26px 4px;display:fle
   </div>
 </div>
 
+<div class="modal-overlay hidden" id="modalBankImportEdit">
+  <div class="modal" style="max-width:760px;">
+    <div class="modal-head">
+      <h3>تعديل العملية البنكية</h3>
+      <button class="modal-close" data-action="closeModal" data-modal="modalBankImportEdit">✕</button>
+    </div>
+    <form id="bankImportEditForm">
+      <input type="hidden" id="bank-edit-id">
+      <div class="field-row">
+        <div class="field"><label for="bank-edit-merchant">اسم التاجر / الجهة</label><input id="bank-edit-merchant" maxlength="200" required></div>
+        <div class="field"><label for="bank-edit-amount">المبلغ (ر.س)</label><input id="bank-edit-amount" type="number" min="0.01" step="0.01" required></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label for="bank-edit-direction">اتجاه العملية</label><select id="bank-edit-direction"><option value="expense">مصروف / مبلغ خارج</option><option value="income">إيداع / مبلغ وارد</option></select></div>
+        <div class="field"><label for="bank-edit-category">التصنيف</label><select id="bank-edit-category"><option value="سكن">سكن</option><option value="بنزين">بنزين</option><option value="فواتير">فواتير</option><option value="تسوق">تسوق</option><option value="ترفيه">ترفيه</option><option value="التزامات">التزامات</option><option value="أخرى">أخرى</option></select></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label for="bank-edit-type">نوع العملية</label><select id="bank-edit-type"><option>نقاط بيع</option><option>عملية بطاقة</option><option>سحب صراف آلي</option><option>حوالة واردة</option><option>حوالة صادرة</option><option>إيداع</option><option>استرداد</option><option>أخرى</option></select></div>
+        <div class="field"><label for="bank-edit-bank">البنك</label><input id="bank-edit-bank" maxlength="100" placeholder="اسم البنك أو غير محدد"></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label for="bank-edit-method">وسيلة الدفع</label><input id="bank-edit-method" maxlength="60" placeholder="مدى / Visa / Apple Pay"></div>
+        <div class="field"><label for="bank-edit-last4">آخر 4 أرقام للحساب أو البطاقة</label><input id="bank-edit-last4" inputmode="numeric" maxlength="4" pattern="[0-9]{4}|^$" placeholder="اختياري"></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label for="bank-edit-counterparty">الطرف المقابل / المستفيد</label><input id="bank-edit-counterparty" maxlength="200"></div>
+        <div class="field"><label for="bank-edit-date">تاريخ ووقت العملية</label><input id="bank-edit-date" type="datetime-local"></div>
+      </div>
+      <div class="card-sub">سيتم تحديث سجل العملية والملخصات المرتبطة بها بعد الحفظ. لا يغيّر التعديل نص الرسالة الأصلية أو بصمة منع التكرار.</div>
+      <div class="modal-foot" style="display:flex;gap:10px;">
+        <button class="btn btn-gold btn-block" type="submit">حفظ التعديلات</button>
+        <button class="btn btn-ghost" type="button" data-action="closeModal" data-modal="modalBankImportEdit">إلغاء</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <div class="modal-overlay hidden" id="modalGoal">
   <div class="modal">
     <div class="modal-head"><h3 id="goalModalTitle">هدف مالي جديد</h3><button class="modal-close" data-action="closeModal" data-modal="modalGoal">✕</button></div>
@@ -1806,11 +1843,102 @@ const app = {
     const income=document.getElementById('bank-ledger-income');
     if(income) income.innerHTML=`<div class="card"><h3 style="margin-top:0;">الإيداعات البنكية الفعلية · هذا الشهر</h3><div class="kc-val num" style="color:var(--teal-400)">+${fmt(s.incoming)} ${esc(currency())}</div><div class="card-sub">تشمل الإيداعات والحوالات الواردة المعتمدة (${rows.filter(r=>r.direction==='income').length} عملية). لا تُضاف تلقائيًا إلى مصدر الدخل المتكرر حتى لا تتكرر في التوقعات.</div></div>`;
     const expenses=document.getElementById('bank-ledger-expenses');
-    if(expenses){const outRows=rows.filter(r=>r.direction==='expense').sort((a,b)=>new Date(b.occurred_at||b.created_at)-new Date(a.occurred_at||a.created_at));expenses.innerHTML=`<div class="card"><h3 style="margin-top:0;">المصروفات والحركات البنكية الفعلية · هذا الشهر</h3><div class="grid-2"><div><div class="kc-label">مشتريات ومصروفات</div><div class="kc-val num" style="color:var(--coral-400)">${fmt(s.purchases)} ${esc(currency())}</div></div><div><div class="kc-label">سحب نقدي</div><div class="kc-val num">${fmt(s.atm)} ${esc(currency())}</div></div><div><div class="kc-label">حوالات صادرة</div><div class="kc-val num">${fmt(s.transfersOut)} ${esc(currency())}</div></div></div><div class="item-list" style="margin-top:12px;">${outRows.length?outRows.map(r=>`<div class="item-row expense"><div class="ir-icon">↗</div><div class="ir-main"><div class="ir-title">${esc(r.merchant||r.counterparty||'جهة غير معروفة')}</div><div class="ir-meta"><span class="ir-tag">${esc(r.transaction_type||'سحب')}</span><span class="ir-tag">${esc(r.category||'أخرى')}</span></div></div><div class="ir-amount num" style="color:var(--coral-400)">−${fmt(Number(r.amount))} ${esc(currency())}</div></div>`).join(''):'<div class="empty-state"><p>لا توجد عمليات خارجة لهذا الشهر.</p></div>'}</div></div>`;}
+    if(expenses){const outRows=rows.filter(r=>r.direction==='expense').sort((a,b)=>new Date(b.occurred_at||b.created_at)-new Date(a.occurred_at||a.created_at));expenses.innerHTML=`<div class="card"><h3 style="margin-top:0;">المصروفات والحركات البنكية الفعلية · هذا الشهر</h3><div class="grid-2"><div><div class="kc-label">مشتريات ومصروفات</div><div class="kc-val num" style="color:var(--coral-400)">${fmt(s.purchases)} ${esc(currency())}</div></div><div><div class="kc-label">سحب نقدي</div><div class="kc-val num">${fmt(s.atm)} ${esc(currency())}</div></div><div><div class="kc-label">حوالات صادرة</div><div class="kc-val num">${fmt(s.transfersOut)} ${esc(currency())}</div></div></div><div class="item-list" style="margin-top:12px;">${outRows.length?outRows.map(r=>`<div class="item-row expense"><div class="ir-icon">↗</div><div class="ir-main"><div class="ir-title">${esc(r.merchant||r.counterparty||'جهة غير معروفة')}</div><div class="ir-meta"><span class="ir-tag">${esc(r.transaction_type||'سحب')}</span><span class="ir-tag">${esc(r.category||'أخرى')}</span><span class="ir-tag">${esc(r.bank_name||'البنك غير محدد')}</span></div></div><div class="ir-amount num" style="color:var(--coral-400)">−${fmt(Number(r.amount))} ${esc(currency())}</div><div class="ir-actions"><button class="icon-btn" data-action="editBankImport" data-id="${esc(r.id)}" title="تعديل">✎</button><button class="icon-btn danger" data-action="deleteBankImport" data-id="${esc(r.id)}" title="حذف">⌫</button></div></div>`).join(''):'<div class="empty-state"><p>لا توجد عمليات خارجة لهذا الشهر.</p></div>'}</div></div>`;}
     const reports=document.getElementById('bank-ledger-reports');
     if(reports) reports.innerHTML=`<div class="card"><h3 style="margin-top:0;">ملخص الحركة البنكية الفعلية</h3><div class="grid-2"><div>الوارد: <strong style="color:var(--teal-400)">+${fmt(s.incoming)} ${esc(currency())}</strong></div><div>الصادر: <strong style="color:var(--coral-400)">−${fmt(s.outgoing)} ${esc(currency())}</strong></div><div>سحب الصراف: <strong>${fmt(s.atm)} ${esc(currency())}</strong></div><div>المشتريات: <strong>${fmt(s.purchases)} ${esc(currency())}</strong></div></div><div class="card-sub">هذه أرقام العمليات البنكية المعتمدة فقط، وتظل منفصلة عن المصروفات المخططة.</div></div>`;
   },
 
+  bankImportDateInput(value){
+    if(!value) return '';
+    const d=new Date(value);
+    if(!Number.isFinite(d.getTime())) return '';
+    const pad=n=>String(n).padStart(2,'0');
+    return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  },
+  openBankImportEdit(id){
+    const row=(state.bankImports||[]).find(x=>String(x.id)===String(id));
+    if(!row){ toast('لم نعثر على العملية المطلوبة',true); return; }
+    document.getElementById('bank-edit-id').value=row.id;
+    document.getElementById('bank-edit-merchant').value=row.merchant||row.counterparty||'';
+    document.getElementById('bank-edit-amount').value=Number(row.amount||0);
+    document.getElementById('bank-edit-direction').value=row.direction||'expense';
+    document.getElementById('bank-edit-category').value=row.category||'أخرى';
+    document.getElementById('bank-edit-type').value=row.transaction_type||'أخرى';
+    document.getElementById('bank-edit-bank').value=row.bank_name||'';
+    document.getElementById('bank-edit-method').value=row.payment_method||'';
+    document.getElementById('bank-edit-last4').value=row.account_last4||'';
+    document.getElementById('bank-edit-counterparty').value=row.counterparty||'';
+    document.getElementById('bank-edit-date').value=this.bankImportDateInput(row.occurred_at);
+    document.getElementById('modalBankImportEdit').classList.remove('hidden');
+  },
+  async saveBankImportEdit(){
+    const id=document.getElementById('bank-edit-id').value;
+    const amount=Number(document.getElementById('bank-edit-amount').value);
+    const direction=document.getElementById('bank-edit-direction').value;
+    const last4=document.getElementById('bank-edit-last4').value.trim();
+    const dateValue=document.getElementById('bank-edit-date').value;
+    if(!id||!Number.isFinite(amount)||amount<=0){toast('أدخل مبلغًا صحيحًا',true);return;}
+    if(!['income','expense'].includes(direction)){toast('حدد اتجاه العملية',true);return;}
+    if(last4&&!/^\\d{4}$/.test(last4)){toast('آخر أربعة أرقام يجب أن تكون أرقامًا فقط',true);return;}
+    const localDate=dateValue?new Date(dateValue):null;
+    if(localDate&&!Number.isFinite(localDate.getTime())){toast('تاريخ العملية غير صحيح',true);return;}
+    const payload={
+      merchant:document.getElementById('bank-edit-merchant').value.trim()||null,
+      amount,
+      direction,
+      category:document.getElementById('bank-edit-category').value,
+      transaction_type:document.getElementById('bank-edit-type').value,
+      bank_name:document.getElementById('bank-edit-bank').value.trim()||null,
+      payment_method:document.getElementById('bank-edit-method').value.trim()||null,
+      account_last4:last4||null,
+      counterparty:document.getElementById('bank-edit-counterparty').value.trim()||null,
+      occurred_at:localDate?localDate.toISOString():null
+    };
+    const button=document.querySelector('#bankImportEditForm button[type="submit"]');
+    button.disabled=true;
+    try{
+      if(!sb||!state.session?.user?.id) throw new Error('انتهت الجلسة؛ سجل الدخول مجددًا');
+      const {data,error}=await sb.from('bank_message_imports')
+        .update(payload).eq('id',id).eq('user_id',state.session.user.id)
+        .select('*').single();
+      if(error) throw error;
+      state.bankImports=(state.bankImports||[]).map(x=>String(x.id)===String(id)?data:x);
+      this.closeModal('modalBankImportEdit');
+      await this.refreshBankViews();
+      toast('تم تعديل العملية وتحديث الملخصات المرتبطة بها');
+    }catch(err){
+      console.error('Bank import update failed:',err);
+      dbErrorToast(err);
+    }finally{button.disabled=false;}
+  },
+  async deleteBankImport(id){
+    const row=(state.bankImports||[]).find(x=>String(x.id)===String(id));
+    if(!row) return;
+    if(!confirm(`هل تريد حذف عملية ${row.merchant||row.counterparty||'البنك'} بمبلغ ${fmt(Number(row.amount))} ر.س؟\\nسيتم تحديث الملخصات بعد الحذف.`)) return;
+    try{
+      if(!sb||!state.session?.user?.id) throw new Error('انتهت الجلسة؛ سجل الدخول مجددًا');
+      const {error}=await sb.from('bank_message_imports').delete()
+        .eq('id',id).eq('user_id',state.session.user.id);
+      if(error) throw error;
+      state.bankImports=(state.bankImports||[]).filter(x=>String(x.id)!==String(id));
+      await this.refreshBankViews();
+      toast('تم حذف العملية وتحديث الملخصات');
+    }catch(err){
+      console.error('Bank import delete failed:',err);
+      dbErrorToast(err);
+    }
+  },
+  async refreshBankViews(){
+    await this.loadBankImports();
+    this.renderBankLedgerPanels();
+    if(document.getElementById('page-more')) await this.renderMore();
+    if(document.getElementById('page-dashboard')) this.renderDashboard();
+    if(document.getElementById('page-income')) this.renderIncome();
+    if(document.getElementById('page-expenses')) this.renderExpenses(true);
+    if(document.getElementById('page-budget')) this.renderBudget();
+    if(document.getElementById('page-reports')) this.renderReports();
+    if(document.getElementById('page-daily-spend')) await this.renderDailySpend();
+  },
   async renderMore(){
     const history=document.getElementById('bank-import-history');
     if(!history) return;
@@ -1829,8 +1957,12 @@ const app = {
         return `<div class="item-row ${isIncome?'income':'expense'}">
           <div class="ir-icon">${isIncome?'↙':'↗'}</div>
           <div class="ir-main"><div class="ir-title">${esc(row.merchant||'جهة غير معروفة')}</div>
-          <div class="ir-meta"><span class="ir-tag">${esc(row.category||'أخرى')}</span><span class="ir-tag">${esc(row.bank_name||'البنك غير محدد')}</span><span class="ir-tag">${esc(dateLabel)}</span></div></div>
+          <div class="ir-meta"><span class="ir-tag">${esc(row.transaction_type||'عملية بنكية')}</span><span class="ir-tag">${esc(row.category||'أخرى')}</span><span class="ir-tag">${esc(row.bank_name||'البنك غير محدد')}</span><span class="ir-tag">${esc(dateLabel)}</span></div></div>
           <div class="ir-amount num" style="color:${isIncome?'var(--teal-400)':'var(--coral-400)'}">${isIncome?'+':'−'}${fmt(Number(row.amount))} ${esc(row.currency||currency())}</div>
+          <div class="ir-actions">
+            <button class="icon-btn" data-action="editBankImport" data-id="${esc(row.id)}" title="تعديل العملية" aria-label="تعديل العملية">✎</button>
+            <button class="icon-btn danger" data-action="deleteBankImport" data-id="${esc(row.id)}" title="حذف العملية" aria-label="حذف العملية">⌫</button>
+          </div>
         </div>`;
       }).join('');
       this.renderBankLedgerPanels();
@@ -1933,7 +2065,7 @@ const app = {
     const dateText=nextPayday?nextPayday.toLocaleDateString('ar-SA',{day:'numeric',month:'long',year:'numeric'}):'أضف موعد نزول الراتب في مصادر الدخل';
     const rows=cycleExpenses.slice().sort((a,b)=>new Date(b.occurred_at||b.created_at)-new Date(a.occurred_at||a.created_at)).slice(0,12);
     const status=remaining<0?'تجاوزت المبلغ المتاح بعد الالتزامات':(daily!==null&&daily<0?'لا يوجد مبلغ آمن متبقٍ':'أنت ضمن خطتك الحالية');
-    const rowsHtml=rows.length?rows.map(x=>`<div class="item-row expense"><div class="ir-icon">↗</div><div class="ir-main"><div class="ir-title">${esc(x.merchant||'جهة غير معروفة')}</div><div class="ir-meta"><span class="ir-tag">${esc(x.category||'أخرى')}</span><span class="ir-tag">${esc(x.occurred_at?new Date(x.occurred_at).toLocaleDateString('ar-SA',{timeZone:'Asia/Riyadh'}):'تاريخ غير محدد')}</span></div></div><div class="ir-amount num" style="color:var(--coral-400)">−${fmt(Number(x.amount))} ${esc(currency())}</div></div>`).join(''):'<div class="empty-state"><p>لا توجد مصروفات بنكية معتمدة في دورة الراتب الحالية.</p><button class="btn btn-ghost btn-sm" data-action="go" data-route="more">استيراد رسالة بنكية</button></div>';
+    const rowsHtml=rows.length?rows.map(x=>`<div class="item-row expense"><div class="ir-icon">↗</div><div class="ir-main"><div class="ir-title">${esc(x.merchant||'جهة غير معروفة')}</div><div class="ir-meta"><span class="ir-tag">${esc(x.category||'أخرى')}</span><span class="ir-tag">${esc(x.occurred_at?new Date(x.occurred_at).toLocaleDateString('ar-SA',{timeZone:'Asia/Riyadh'}):'تاريخ غير محدد')}</span></div></div><div class="ir-amount num" style="color:var(--coral-400)">−${fmt(Number(x.amount))} ${esc(currency())}</div><div class="ir-actions"><button class="icon-btn" data-action="editBankImport" data-id="${esc(x.id)}" title="تعديل">✎</button><button class="icon-btn danger" data-action="deleteBankImport" data-id="${esc(x.id)}" title="حذف">⌫</button></div></div>`).join(''):'<div class="empty-state"><p>لا توجد مصروفات بنكية معتمدة في دورة الراتب الحالية.</p><button class="btn btn-ghost btn-sm" data-action="go" data-route="more">استيراد رسالة بنكية</button></div>';
     root.innerHTML=`
       <div class="kpi-grid">
         <div class="kpi-card ${remaining>=0?'income':'expense'}"><div class="kc-label">المتاح حتى الراتب القادم</div><div class="kc-val num">${fmt(Math.max(0,remaining))} ${esc(currency())}</div><div class="kc-note">${esc(status)}</div></div>
@@ -2933,6 +3065,8 @@ document.addEventListener('click', function(e)
     case 'deleteIncome': app.deleteIncome(id); break;
     case 'editExpense': app.editExpense(id); break;
     case 'deleteExpense': app.deleteExpense(id); break;
+    case 'editBankImport': app.openBankImportEdit(id); break;
+    case 'deleteBankImport': app.deleteBankImport(id); break;
     case 'editGoal': app.editGoal(id); break;
     case 'editGoalDeposit': app.editGoalDeposit(id,el.dataset.deposit,el.dataset.amount); break;
     case 'deleteGoalDeposit': app.deleteGoalDeposit(id,el.dataset.deposit); break;
@@ -3015,6 +3149,16 @@ window.addEventListener('DOMContentLoaded', boot);
 </script>
 <script src="assets/js/safe-spend.js"></script>
 <script src="assets/js/bank-message-parser.js"></script>
+<script>
+(function(){
+  'use strict';
+  const editForm=document.getElementById('bankImportEditForm');
+  if(editForm) editForm.addEventListener('submit',event=>{
+    event.preventDefault();
+    app.saveBankImportEdit();
+  });
+})();
+</script>
 <script>
 (function(){
   'use strict';
