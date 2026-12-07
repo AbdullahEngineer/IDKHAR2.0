@@ -641,6 +641,14 @@ footer.site-footer{border-top:1px solid var(--line);padding:26px 4px;display:fle
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg>
         التقارير
       </div>
+      <div class="side-link" data-route="daily-spend" data-action="go" data-route="daily-spend">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        المصروف اليومي
+      </div>
+      <div class="side-link" data-route="more" data-action="go" data-route="more">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>
+        المزيد
+      </div>
       <div class="side-link" data-route="profile" data-action="go" data-route="profile">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
         الملف الشخصي
@@ -691,35 +699,6 @@ footer.site-footer{border-top:1px solid var(--line);padding:26px 4px;display:fle
           <div><div class="kc-label">المصروفات والالتزامات المحسوبة</div><div class="kc-val num" id="dashBudgetSpent">0</div><div class="kc-note">تشمل أقساط تابي وتمارا وغيرها</div></div>
         </div>
       </div>
-
-      <details class="card" style="margin-bottom:18px;" id="bank-import-panel">
-        <summary style="cursor:pointer;font-weight:700;">استيراد رسالة بنكية</summary>
-        <p class="card-sub">الصق رسالة عملية واحدة. راجع البيانات قبل حفظها في قائمة الاستيراد؛ لن تتغير ميزانيتك أو رصيدك الآن.</p>
-        <form id="bank-import-form" style="display:grid;gap:12px;">
-          <textarea id="bank-import-text" rows="4" maxlength="4000" required placeholder="شراء بمبلغ 50 SAR لدى ساسكو" style="width:100%;box-sizing:border-box;font:inherit;padding:10px;border-radius:8px;"></textarea>
-          <div><button class="btn btn-gold" type="submit">تحليل الرسالة</button> <button class="btn btn-ghost" type="button" id="bank-import-clear">مسح</button></div>
-          <div id="bank-import-preview" style="white-space:pre-line;" hidden></div>
-          <button class="btn btn-gold" type="button" id="bank-import-save" disabled>حفظ في قائمة الاستيراد</button>
-          <output id="bank-import-status" aria-live="polite"></output>
-        </form>
-      </details>
-
-      <details class="card" style="margin-bottom:18px;">
-        <summary style="cursor:pointer;font-weight:700;">حاسبة الصرف اليومي — نسخة تجريبية</summary>
-        <p class="card-sub">تقدير يدوي مستقل لا يغير بيانات حسابك. أدخل الالتزامات والادخار والمصاريف غير المخصومة من الرصيد فقط.</p>
-        <form id="masar-safe-spend-form" style="display:grid;gap:12px;">
-          <div class="grid-2">
-            <label>الرصيد المتاح (ر.س)<input name="balance" type="number" min="0" max="1000000000" step="0.01" required></label>
-            <label>الالتزامات القادمة<input name="obligations" type="number" min="0" max="1000000000" step="0.01" required></label>
-            <label>الادخار المحجوز<input name="savings" type="number" min="0" max="1000000000" step="0.01" required></label>
-            <label>المصاريف الأساسية المتبقية<input name="essentials" type="number" min="0" max="1000000000" step="0.01" required></label>
-            <label>الأيام حتى الراتب<input name="days" type="number" min="1" max="366" step="1" required></label>
-          </div>
-          <div><button type="submit" class="btn btn-gold">احسب المتاح</button> <button type="reset" class="btn btn-ghost">مسح</button></div>
-          <output id="masar-safe-spend-result" aria-live="polite"></output>
-        </form>
-      </details>
-
       <div class="grid-2">
         <div class="card">
           <h3>توزيع المصاريف حسب التصنيف</h3>
@@ -830,6 +809,43 @@ footer.site-footer{border-top:1px solid var(--line);padding:26px 4px;display:fle
         <h3>تقدم الأهداف مجتمعة</h3>
         <div class="card-sub">نسبة الإنجاز لكل هدف نشط</div>
         <div class="chart-box tall"><canvas id="reportGoals"></canvas></div>
+      </div>
+    </section>
+
+
+    <!-- DAILY SPEND -->
+    <section id="page-daily-spend" class="page hidden">
+      <div class="topbar">
+        <div><h1>المصروف اليومي</h1><div class="tb-sub">المبلغ الآمن المتاح حتى موعد دخلك القادم، بناءً على بياناتك والعمليات البنكية المعتمدة</div></div>
+        <button class="btn btn-ghost btn-sm" data-action="refresh-finance-data">تحديث البيانات</button>
+      </div>
+      <div id="daily-spend-content" aria-live="polite">
+        <div class="card"><div class="card-sub">جارٍ حساب وضعك المالي...</div></div>
+      </div>
+    </section>
+
+    <!-- MORE -->
+    <section id="page-more" class="page hidden">
+      <div class="topbar">
+        <div><h1>المزيد</h1><div class="tb-sub">أدوات مسار المالية المتقدمة</div></div>
+      </div>
+      <div class="card" style="margin-bottom:18px;">
+        <h3 style="margin-top:0;">العمليات البنكية</h3>
+        <p class="card-sub">شارك رسالة البنك مع مسار أو الصق نصها لتحليل العملية. لا يستطيع موقع الويب قراءة صندوق SMS في الخلفية.</p>
+        <form id="bank-import-form" style="display:grid;gap:12px;">
+          <textarea id="bank-import-text" rows="5" maxlength="4000" required placeholder="الصق رسالة البنك هنا..." style="width:100%;box-sizing:border-box;font:inherit;padding:12px;border-radius:10px;"></textarea>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button class="btn btn-gold" type="submit">تحليل الرسالة</button>
+            <button class="btn btn-ghost" type="button" id="bank-import-clear">مسح</button>
+          </div>
+          <div id="bank-import-preview" class="card" style="white-space:pre-line;margin:0;" hidden></div>
+          <button class="btn btn-gold" type="button" id="bank-import-save" disabled>اعتماد وإضافة العملية</button>
+          <output id="bank-import-status" aria-live="polite"></output>
+        </form>
+      </div>
+      <div class="card">
+        <div class="list-toolbar"><div><h3 style="margin:0;">سجل العمليات المستوردة</h3><div class="card-sub">العمليات التي راجعتها واعتمدتها داخل مسار</div></div><span class="ir-tag" id="bank-import-count">0 عملية</span></div>
+        <div id="bank-import-history" class="item-list"><div class="empty-state"><p>جارٍ تحميل العمليات...</p></div></div>
       </div>
     </section>
 
@@ -1219,6 +1235,7 @@ let state = {
   previousBudget: null,
   categoryLimits: [],
   commitments: [],         // scheduled installments; included in all expense calculations
+  bankImports: [],          // user-approved imported bank transactions
   goals: [],              // {id,name,target,current,months,startMonthIdx,deposits,installments}
   goalPlanEdit: {},
   commitmentExpanded: {},
@@ -1551,8 +1568,8 @@ const budgetAdvisor={
    This gives working back/forward buttons and shareable/deep-linkable URLs,
    instead of the old version which only mutated in-memory state.
 ========================================================================= */
-const VALID_ROUTES = ['landing','signup','login','reset','onboarding','dashboard','income','expenses','budget','goals','reports','profile'];
-const APP_PAGES = ['dashboard','income','expenses','budget','goals','reports','profile'];
+const VALID_ROUTES = ['landing','signup','login','reset','onboarding','dashboard','income','expenses','budget','goals','reports','daily-spend','more','profile'];
+const APP_PAGES = ['dashboard','income','expenses','budget','goals','reports','daily-spend','more','profile'];
 
 const router = {
   current: 'landing',
@@ -1729,6 +1746,131 @@ const app = {
     document.getElementById('sideAvatar').textContent = state.user.name.trim().charAt(0);
   },
 
+
+  async loadBankImports(){
+    if(state.demoMode || !sb || !state.session?.user?.id){ state.bankImports=[]; return []; }
+    const {data,error}=await sb.from('bank_message_imports')
+      .select('id,bank_name,direction,amount,currency,merchant,category,occurred_at,account_last4,created_at,fingerprint')
+      .order('created_at',{ascending:false}).limit(300);
+    if(error) throw error;
+    state.bankImports=data||[];
+    return state.bankImports;
+  },
+
+  async renderMore(){
+    const history=document.getElementById('bank-import-history');
+    if(!history) return;
+    history.innerHTML='<div class="empty-state"><p>جارٍ تحميل العمليات...</p></div>';
+    try{
+      const rows=await this.loadBankImports();
+      document.getElementById('bank-import-count').textContent=rows.length+' عملية';
+      if(!rows.length){
+        history.innerHTML='<div class="empty-state"><div class="es-icon">🏦</div><h4>لا توجد عمليات مستوردة</h4><p>الصق رسالة بنكية أو شاركها مع مسار للبدء.</p></div>';
+        return;
+      }
+      history.innerHTML=rows.map(row=>{
+        const isIncome=row.direction==='income';
+        const date=row.occurred_at||row.created_at;
+        const dateLabel=date?new Date(date).toLocaleString('ar-SA',{timeZone:'Asia/Riyadh',calendar:'gregory'}):'التاريخ غير متوفر';
+        return `<div class="item-row ${isIncome?'income':'expense'}">
+          <div class="ir-icon">${isIncome?'↙':'↗'}</div>
+          <div class="ir-main"><div class="ir-title">${esc(row.merchant||'جهة غير معروفة')}</div>
+          <div class="ir-meta"><span class="ir-tag">${esc(row.category||'أخرى')}</span><span class="ir-tag">${esc(row.bank_name||'البنك غير محدد')}</span><span class="ir-tag">${esc(dateLabel)}</span></div></div>
+          <div class="ir-amount num" style="color:${isIncome?'var(--teal-400)':'var(--coral-400)'}">${isIncome?'+':'−'}${fmt(Number(row.amount))} ${esc(row.currency||currency())}</div>
+        </div>`;
+      }).join('');
+    }catch(err){
+      console.error('Bank imports load failed:',err);
+      history.innerHTML='<div class="empty-state"><p>تعذر تحميل العمليات. تحقق من اتصال Supabase وصلاحيات الجدول.</p></div>';
+    }
+  },
+
+  async renderDailySpend(){
+    const root=document.getElementById('daily-spend-content');
+    if(!root) return;
+    root.innerHTML='<div class="card"><div class="card-sub">جارٍ حساب المبلغ الآمن...</div></div>';
+    let imports=[];
+    try{ imports=await this.loadBankImports(); }
+    catch(err){ console.error(err); root.innerHTML='<div class="card"><p>تعذر تحميل العمليات البنكية. تحقق من الاتصال بقاعدة البيانات.</p></div>'; return; }
+
+    const now=new Date();
+    const monthlySources=(state.income||[]).filter(x=>x.recurrence==='monthly'&&Number(x.day)>=1&&Number(x.day)<=31);
+    let nextPayday=null, cycleStart=null;
+    if(monthlySources.length){
+      const candidates=monthlySources.map(source=>{
+        const day=Math.min(Number(source.day),new Date(now.getFullYear(),now.getMonth()+1,0).getDate());
+        let candidate=new Date(now.getFullYear(),now.getMonth(),day,9,0,0);
+        if(candidate<=now){
+          const nextMonth=new Date(now.getFullYear(),now.getMonth()+1,1);
+          candidate=new Date(nextMonth.getFullYear(),nextMonth.getMonth(),Math.min(Number(source.day),new Date(nextMonth.getFullYear(),nextMonth.getMonth()+1,0).getDate()),9,0,0);
+        }
+        return candidate;
+      }).sort((a,b)=>a-b);
+      nextPayday=candidates[0];
+      const sourceDay=monthlySources.find(x=>{
+        const d=Math.min(Number(x.day),new Date(now.getFullYear(),now.getMonth()+1,0).getDate());
+        const thisMonth=new Date(now.getFullYear(),now.getMonth(),d,9,0,0);
+        const nextMonthDate=new Date(now.getFullYear(),now.getMonth()+1,Math.min(Number(x.day),new Date(now.getFullYear(),now.getMonth()+2,0).getDate()),9,0,0);
+        return (thisMonth>now?thisMonth:nextMonthDate).getTime()===nextPayday.getTime();
+      });
+      const day=Number(sourceDay?.day||nextPayday.getDate());
+      const prevMonth=new Date(nextPayday.getFullYear(),nextPayday.getMonth()-1,1);
+      cycleStart=new Date(prevMonth.getFullYear(),prevMonth.getMonth(),Math.min(day,new Date(prevMonth.getFullYear(),prevMonth.getMonth()+1,0).getDate()),0,0,0);
+    }else{
+      const latestDeposit=imports.filter(x=>x.direction==='income'&&(x.occurred_at||x.created_at))
+        .map(x=>({row:x,date:new Date(x.occurred_at||x.created_at)}))
+        .filter(x=>x.date<=now).sort((a,b)=>b.date-a.date)[0];
+      if(latestDeposit){
+        cycleStart=new Date(latestDeposit.date);
+        nextPayday=new Date(cycleStart.getFullYear(),cycleStart.getMonth()+1,cycleStart.getDate(),9,0,0);
+      }
+    }
+
+    const monthlyIncome=Number(engine.monthlyIncome(CUR_MONTH_IDX))||0;
+    const fixedExpenses=(state.expenses||[]).filter(x=>x.type==='fixed')
+      .reduce((sum,x)=>{
+        const end=Number(x.startMonthIdx)+(Number(x.duration)||1)-1;
+        if(CUR_MONTH_IDX<Number(x.startMonthIdx)||CUR_MONTH_IDX>end)return sum;
+        return sum+Number(valuesAtMonth(x,CUR_MONTH_IDX,EXPENSE_REVISION_FIELDS).amount||0);
+      },0);
+    const commitments=Number(engine.monthlyCommitments(CUR_MONTH_IDX))||0;
+    const savings=(state.goals||[]).reduce((sum,g)=>sum+Number(engine.goalRequiredMonthly(g)||0),0);
+    const incomeImports=cycleStart?imports.filter(x=>x.direction==='income'&&new Date(x.occurred_at||x.created_at)>=cycleStart&&new Date(x.occurred_at||x.created_at)<=now):[];
+    const incomeBase=monthlyIncome||incomeImports.reduce((sum,x)=>sum+Number(x.amount||0),0);
+    const fixedCategories=new Set((state.expenses||[]).filter(x=>x.type==='fixed').map(x=>valuesAtMonth(x,CUR_MONTH_IDX,EXPENSE_REVISION_FIELDS).category));
+    fixedCategories.add('التزامات');
+    const cycleExpenses=cycleStart?imports.filter(x=>{
+      if(x.direction!=='expense')return false;
+      const date=new Date(x.occurred_at||x.created_at);
+      return date>=cycleStart&&date<=now&&!fixedCategories.has(x.category||'أخرى');
+    }):[];
+    const spent=cycleExpenses.reduce((sum,x)=>sum+Number(x.amount||0),0);
+    const reserved=fixedExpenses+commitments+savings;
+    const base=Math.max(0,incomeBase-reserved);
+    const remaining=base-spent;
+    const daysRemaining=nextPayday?Math.max(1,Math.ceil((nextPayday-now)/86400000)):null;
+    const daily=daysRemaining?remaining/daysRemaining:null;
+    const dateText=nextPayday?nextPayday.toLocaleDateString('ar-SA',{day:'numeric',month:'long',year:'numeric'}):'أضف موعد نزول الراتب في مصادر الدخل';
+    const rows=cycleExpenses.slice().sort((a,b)=>new Date(b.occurred_at||b.created_at)-new Date(a.occurred_at||a.created_at)).slice(0,12);
+    const status=remaining<0?'تجاوزت المبلغ المتاح بعد الالتزامات':(daily!==null&&daily<0?'لا يوجد مبلغ آمن متبقٍ':'أنت ضمن خطتك الحالية');
+    const rowsHtml=rows.length?rows.map(x=>`<div class="item-row expense"><div class="ir-icon">↗</div><div class="ir-main"><div class="ir-title">${esc(x.merchant||'جهة غير معروفة')}</div><div class="ir-meta"><span class="ir-tag">${esc(x.category||'أخرى')}</span><span class="ir-tag">${esc(x.occurred_at?new Date(x.occurred_at).toLocaleDateString('ar-SA',{timeZone:'Asia/Riyadh'}):'تاريخ غير محدد')}</span></div></div><div class="ir-amount num" style="color:var(--coral-400)">−${fmt(Number(x.amount))} ${esc(currency())}</div></div>`).join(''):'<div class="empty-state"><p>لا توجد مصروفات بنكية معتمدة في دورة الراتب الحالية.</p><button class="btn btn-ghost btn-sm" data-action="go" data-route="more">استيراد رسالة بنكية</button></div>';
+    root.innerHTML=`
+      <div class="kpi-grid">
+        <div class="kpi-card ${remaining>=0?'income':'expense'}"><div class="kc-label">المتاح حتى الراتب القادم</div><div class="kc-val num">${fmt(Math.max(0,remaining))} ${esc(currency())}</div><div class="kc-note">${esc(status)}</div></div>
+        <div class="kpi-card"><div class="kc-label">المبلغ الآمن يوميًا</div><div class="kc-val num">${daily===null?'—':fmt(Math.max(0,daily))+' '+esc(currency())}</div><div class="kc-note">${daysRemaining===null?'يلزم تحديد موعد الراتب':daysRemaining+' يوم حتى الراتب القادم'}</div></div>
+        <div class="kpi-card expense"><div class="kc-label">مصروفاتك المستوردة في الدورة</div><div class="kc-val num">${fmt(spent)} ${esc(currency())}</div><div class="kc-note">${cycleExpenses.length} عملية معتمدة</div></div>
+      </div>
+      <div class="card" style="margin-bottom:18px;">
+        <h3 style="margin-top:0;">ملخص حساب الصرف</h3>
+        <div class="item-row"><div class="ir-main"><div class="ir-title">الدخل الشهري المعتمد في خطتك</div></div><div class="ir-amount num">${fmt(incomeBase)} ${esc(currency())}</div></div>
+        <div class="item-row"><div class="ir-main"><div class="ir-title">المصاريف الثابتة والالتزامات</div></div><div class="ir-amount num">${fmt(fixedExpenses+commitments)} ${esc(currency())}</div></div>
+        <div class="item-row"><div class="ir-main"><div class="ir-title">الادخار المخطط للأهداف</div></div><div class="ir-amount num">${fmt(savings)} ${esc(currency())}</div></div>
+        <div class="item-row"><div class="ir-main"><div class="ir-title">المصروفات البنكية المعتمدة القابلة للإنفاق</div></div><div class="ir-amount num" style="color:var(--coral-400)">−${fmt(spent)} ${esc(currency())}</div></div>
+        <div class="card-sub" style="margin-top:12px;">موعد الراتب القادم: ${esc(dateText)}. الحساب تقديري ويعتمد على مصادر الدخل والالتزامات والأهداف المسجلة والرسائل التي اعتمدتها. لا يمثل رصيدًا بنكيًا مباشرًا.</div>
+      </div>
+      <div class="card"><h3 style="margin-top:0;">أين صرفت؟</h3><div class="item-list">${rowsHtml}</div></div>`;
+  },
+
   /* ---------- PAGE RENDER DISPATCH ---------- */
   renderPage(name){
     this.refreshSidebar();
@@ -1738,6 +1880,8 @@ const app = {
     if(name==='budget') this.renderBudget();
     if(name==='goals') this.renderGoals();
     if(name==='reports') this.renderReports();
+    if(name==='daily-spend') this.renderDailySpend();
+    if(name==='more') this.renderMore();
     if(name==='profile') this.renderProfile();
   },
 
@@ -2682,6 +2826,7 @@ document.addEventListener('click', function(e)
   switch(el.dataset.action)
   {
     case 'go': router.go(el.dataset.route); break;
+    case 'refresh-finance-data': if(router.current==='daily-spend') app.renderDailySpend(); break;
     case 'demoLogin': app.demoLogin(); break;
     case 'forgotPassword': app.forgotPassword(); break;
     case 'logout': app.logout(); break;
@@ -2791,35 +2936,119 @@ window.addEventListener('DOMContentLoaded', boot);
 <script>
 (function(){
   'use strict';
-  const form=document.getElementById('bank-import-form'), input=document.getElementById('bank-import-text'), preview=document.getElementById('bank-import-preview'), save=document.getElementById('bank-import-save'), status=document.getElementById('bank-import-status');
+  const form=document.getElementById('bank-import-form');
+  if(!form) return;
+  const input=document.getElementById('bank-import-text');
+  const preview=document.getElementById('bank-import-preview');
+  const save=document.getElementById('bank-import-save');
+  const status=document.getElementById('bank-import-status');
   let pending=null, owner=null, generation=0, busy=false;
-  function clear(){generation++;pending=null;owner=null;preview.textContent='';preview.hidden=true;save.disabled=true;status.textContent='';}
-  input.addEventListener('input',clear);
-  document.getElementById('bank-import-clear').addEventListener('click',()=>{input.value='';clear();});
-  if(sb) sb.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'||(owner&&session?.user?.id!==owner)){input.value='';clear();}});
-  form.addEventListener('submit',async e=>{
-    e.preventDefault();if(busy)return;clear();const ticket=generation;
+
+  function clearResult(){
+    generation++;
+    pending=null;
+    owner=null;
+    preview.textContent='';
+    preview.hidden=true;
+    save.disabled=true;
+    status.textContent='';
+  }
+  input.addEventListener('input',clearResult);
+  document.getElementById('bank-import-clear').addEventListener('click',()=>{
+    input.value='';
+    clearResult();
+  });
+
+  if(sb) sb.auth.onAuthStateChange((event,session)=>{
+    if(event==='SIGNED_OUT'||(owner&&session?.user?.id!==owner)){
+      input.value='';
+      clearResult();
+    }
+  });
+
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(busy) return;
+    clearResult();
+    const ticket=generation;
     try{
-      if(!sb||!state.session?.user?.id)throw Error('سجل الدخول أولاً');
-      if(!window.MasarBankParser)throw Error('ملف محرك التحليل غير موجود');
+      if(!sb||!state.session?.user?.id) throw Error('سجل الدخول أولاً');
+      if(!window.MasarBankParser) throw Error('ملف تحليل الرسائل غير موجود في assets/js');
       const uid=state.session.user.id;
       const result=await window.MasarBankParser.parse(input.value);
-      if(ticket!==generation||state.session?.user?.id!==uid)return;
-      pending=result;owner=uid;input.value='';
-      preview.textContent=[(result.direction==='income'?'إيداع +':'سحب −')+result.amount.toFixed(2)+' ر.س','التاجر: '+(result.merchant||'غير معروف'),'التصنيف: '+result.category,'البنك: '+(result.bank_name||'غير معروف'),'التاريخ: '+(result.occurred_at?new Date(result.occurred_at).toLocaleString('ar-SA',{timeZone:'Asia/Riyadh',calendar:'gregory'}):'غير محدد')].join('\n');
-      preview.hidden=false;save.disabled=false;
-    }catch(err){if(ticket===generation)status.textContent=err.message||'تعذر التحليل';}
+      if(ticket!==generation||state.session?.user?.id!==uid) return;
+      const {data:existing,error:lookupError}=await sb.from('bank_message_imports')
+        .select('id').eq('fingerprint',result.fingerprint).maybeSingle();
+      if(lookupError) throw lookupError;
+      pending=result;
+      owner=uid;
+      const lines=[
+        (result.direction==='income'?'إيداع +':'سحب −')+result.amount.toFixed(2)+' ر.س',
+        'التاجر: '+(result.merchant||'غير معروف'),
+        'التصنيف: '+result.category+(result.merchant_type&&result.merchant_type!==result.category?' — '+result.merchant_type:''),
+        'نوع العملية: '+(result.transaction_type||'غير محدد'),
+        'وسيلة الدفع: '+(result.payment_method||'غير محددة'),
+        'البنك: '+(result.bank_name||'غير معروف من نص الرسالة'),
+        'البطاقة: '+(result.account_last4?'**** '+result.account_last4:'غير محددة'),
+        'التاريخ: '+(result.occurred_at?new Date(result.occurred_at).toLocaleString('ar-SA',{timeZone:'Asia/Riyadh',calendar:'gregory'}):'غير محدد')
+      ];
+      preview.textContent=lines.join('\\n');
+      preview.hidden=false;
+      if(existing){
+        pending=null;
+        save.disabled=true;
+        status.textContent='هذه الرسالة مسجلة لدينا مسبقًا؛ لم تتم إضافتها مرة أخرى.';
+      }else{
+        save.disabled=false;
+        status.textContent=result.bank_name?'راجع البيانات ثم اعتمد العملية.':'تعذر تحديد اسم البنك من نص الرسالة؛ سيبقى غير محدد ما لم يظهر اسمه في محتوى الرسالة.';
+      }
+    }catch(error){
+      if(ticket===generation) status.textContent=error.message||'تعذر تحليل الرسالة';
+    }
   });
+
   save.addEventListener('click',async()=>{
-    if(busy||!pending||!owner||state.session?.user?.id!==owner)return;
-    const ticket=generation, payload={...pending,user_id:owner};busy=true;save.disabled=true;
+    if(busy||!pending||!owner||state.session?.user?.id!==owner) return;
+    const ticket=generation, result=pending;
+    busy=true;
+    save.disabled=true;
     try{
+      const payload={
+        user_id:owner,
+        fingerprint:result.fingerprint,
+        bank_name:result.bank_name,
+        direction:result.direction,
+        amount:result.amount,
+        currency:result.currency,
+        merchant:result.merchant,
+        category:result.category,
+        occurred_at:result.occurred_at,
+        account_last4:result.account_last4
+      };
       const {error}=await sb.from('bank_message_imports').insert(payload);
-      if(ticket!==generation)return;
-      if(error){if(error.code==='23505'){clear();status.textContent='هذه الرسالة مستوردة مسبقاً.';return;}throw error;}
-      clear();status.textContent='تم حفظ العملية في قائمة الاستيراد بنجاح.';
-    }catch(err){if(ticket===generation){status.textContent='تعذر الحفظ. تحقق من الاتصال وحاول مجدداً.';save.disabled=false;}}
-    finally{busy=false;}
+      if(ticket!==generation) return;
+      if(error){
+        if(error.code==='23505'){
+          pending=null;
+          status.textContent='هذه العملية مسجلة لدينا مسبقًا.';
+          return;
+        }
+        throw error;
+      }
+      pending=null;
+      save.disabled=true;
+      status.textContent='تم اعتماد العملية وإضافتها إلى سجل مسار.';
+      input.value='';
+      preview.hidden=true;
+      await app.renderMore();
+      if(router.current==='daily-spend') await app.renderDailySpend();
+    }catch(error){
+      if(ticket===generation){
+        status.textContent='تعذر حفظ العملية. تحقق من اتصال Supabase وحاول مجددًا.';
+        save.disabled=false;
+      }
+      console.error(error);
+    }finally{busy=false;}
   });
 })();
 </script>
